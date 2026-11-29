@@ -1,6 +1,9 @@
+import asyncio
 import base64
 import io
+import logging
 import time
+import httpx
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
@@ -21,7 +24,13 @@ from backend.media import (
     model_messages,
     save_image,
 )
-from backend.providers import CloudConfig
+from backend.providers import CloudConfig, CloudRegistry
+from backend.runtime import (
+    build_cloud_public,
+    fetch_local_runtime,
+    probe_cloud_connection,
+    probe_local_status,
+)
 from backend.settings import Settings
 from backend.store import Store
 from backend.tests.helpers import TEST_PASSWORD
@@ -210,5 +219,73 @@ def test_media_model_messages_skips_incomplete_history_and_encodes_image(tmp_pat
     assert built[2]["content"] == "历史回答"
     assert built[3]["content"][0]["text"] == "请描述这张图片。"
     assert built[3]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_runtime_probe_local_status_logs_warning_on_failure(tmp_path, caplog):
+    settings = Settings(data_dir=tmp_path, model_url="http://127.0.0.1:8080", model_id="qwen3.5-9b")
+
+    def failing_handler(request):
+        raise httpx.ConnectError("connection refused", request=request)
+
+    async def run():
+        async with httpx.AsyncClient(base_url=settings.model_url, transport=httpx.MockTransport(failing_handler)) as client:
+            return await probe_local_status(client, settings, active_count=1)
+
+    with caplog.at_level(logging.WARNING, logger="personal_qwen.runtime"):
+        status = asyncio.run(run())
+
+    assert status["online"] is False
+    assert status["ready"] is False
+    assert status["image_input"] is False
+    assert status["active_requests"] == 1
+    assert any("Local model status probe failed" in rec.message for rec in caplog.records)
+
+
+def test_runtime_fetch_local_and_cloud_public_limits(tmp_path):
+    settings = Settings(data_dir=tmp_path, model_url="http://127.0.0.1:8080", model_id="qwen3.5-9b", deployment="ecs")
+
+    def ok_handler(request):
+        if request.url.path == "/props":
+            return httpx.Response(200, json={"modalities": {"vision": True}, "default_generation_settings": {"n_ctx": 16384}})
+        return httpx.Response(404)
+
+    async def run():
+        async with httpx.AsyncClient(base_url=settings.model_url, transport=httpx.MockTransport(ok_handler)) as client:
+            return await fetch_local_runtime(client, settings)
+
+    info = asyncio.run(run())
+    assert info == {"vision": True, "context_size": 16384, "provider": "local", "model_id": "qwen3.5-9b"}
+
+    cloud = CloudRegistry(tmp_path)
+    cloud.save(CloudConfig(base_url="https://api.example.com/v1", model_id="m1", default_output_tokens=4096, max_output_tokens=8192))
+    admin_view = build_cloud_public(cloud, settings, {"role": "admin"})
+    member_view = build_cloud_public(cloud, settings, {"role": "member"})
+    assert "docker compose" in admin_view["credential_command"]
+    assert admin_view["credential_location"] == "云服务器终端"
+    assert "credential_command" not in member_view
+    assert member_view["max_output_tokens"] == 2048
+    assert member_view["default_output_tokens"] == 2048
+
+
+def test_runtime_probe_cloud_connection_handles_404_and_network_error(tmp_path):
+    cloud = CloudRegistry(tmp_path)
+    cloud.save(CloudConfig(base_url="https://api.example.com/v1", model_id="m1"))
+    cloud.set_key("sk-test-key")
+
+    async def check_with(handler):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await probe_cloud_connection(cloud, client)
+
+    not_supported = asyncio.run(check_with(lambda req: httpx.Response(404)))
+    assert not_supported["connection"]["ok"] is False
+    assert "未提供模型列表接口" in not_supported["connection"]["message"]
+
+    def net_err(req):
+        raise httpx.ConnectError("down", request=req)
+
+    failed = asyncio.run(check_with(net_err))
+    assert failed["connection"]["ok"] is False
+    assert "无法验证云端连接" in failed["connection"]["message"]
+
 
 

@@ -16,6 +16,13 @@ from pydantic import BaseModel, Field
 from .auth import AuthMiddleware, AuthStore, auth_router
 from .media import match_vision_capability_reply, model_messages, save_image
 from .providers import CloudConfig, CloudRegistry, cloud_error
+from .runtime import (
+    build_cloud_public,
+    build_cloud_status,
+    fetch_local_runtime,
+    probe_cloud_connection,
+    probe_local_status,
+)
 from .settings import ROOT, Settings
 from .store import ConversationBusy, MissingConversation, Store
 
@@ -72,27 +79,9 @@ def create_app(settings: Settings | None = None, transport=None, cloud_transport
     async def validation_error(request, error):
         return JSONResponse({"detail": [{"loc": item["loc"], "msg": item["msg"], "type": item["type"]} for item in error.errors()]}, status_code=422)
 
-    def cloud_public(request):
-        result = cloud.public()
-        if request.state.user["role"] == "admin":
-            result["credential_command"] = ("docker compose -f /opt/personal-qwen/app/deploy/compose.yaml exec platform python scripts/configure-cloud-key.py" if settings.deployment == "ecs" else "wsl -d Ubuntu-24.04 -- /home/pc/.venvs/personal-qwen/bin/python /mnt/d/code/personal-qwen/scripts/configure-cloud-key.py")
-            result["credential_location"] = "云服务器终端" if settings.deployment == "ecs" else "本机 PowerShell"
-        if request.state.user["role"] != "admin":
-            result["max_output_tokens"] = min(result["max_output_tokens"], 2048)
-            result["default_output_tokens"] = min(result["default_output_tokens"], result["max_output_tokens"])
-        return result
-
-    async def runtime_info():
-        response = await app.state.client.get("/props", timeout=5)
-        response.raise_for_status()
-        properties = response.json()
-        return {"vision": properties.get("modalities", {}).get("vision") is True,
-                "context_size": properties.get("default_generation_settings", {}).get("n_ctx", settings.context_size),
-                "provider": "local", "model_id": settings.model_id}
-
     @app.get("/api/cloud")
     def cloud_settings(request: Request):
-        return cloud_public(request)
+        return build_cloud_public(cloud, settings, request.state.user)
 
     @app.put("/api/cloud")
     def save_cloud(body: CloudConfig):
@@ -101,23 +90,7 @@ def create_app(settings: Settings | None = None, transport=None, cloud_transport
 
     @app.post("/api/cloud/test")
     async def test_cloud():
-        config = cloud.load()
-        key = cloud.key(config)
-        if not config.base_url or not config.model_id or not key:
-            raise HTTPException(422, "请先保存云端地址、模型，并在本机终端配置密钥。")
-        try:
-            response = await app.state.cloud_client.get(config.base_url + "/models", headers={"Authorization": "Bearer " + key}, timeout=10)
-            if response.status_code != 200:
-                message = cloud_error(response.status_code)
-                if response.status_code in {404, 405}:
-                    message = "该服务未提供模型列表接口，尚无法验证；可按服务商文档检查配置后尝试聊天。"
-                cloud.record_check(config, key, False, message)
-            else:
-                found = config.model_id in [model.get("id") for model in response.json().get("data", [])]
-                cloud.record_check(config, key, found, "连接成功，模型列表中已找到所选模型；尚未发送聊天请求。" if found else "连接成功，但模型列表中没有该模型，请核对名称和权限。")
-        except (httpx.HTTPError, ValueError, KeyError, TypeError):
-            cloud.record_check(config, key, False, "无法验证云端连接，请检查地址、网络、代理和服务响应格式。")
-        return cloud.public()
+        return await probe_cloud_connection(cloud, app.state.cloud_client)
 
     @app.exception_handler(MissingConversation)
     async def missing_handler(request, error):
@@ -134,24 +107,8 @@ def create_app(settings: Settings | None = None, transport=None, cloud_transport
     @app.get("/api/status")
     async def status(request: Request, provider: Literal["local", "cloud"] = "local"):
         if provider == "cloud":
-            config = cloud_public(request)
-            return {**config, "online": bool(config["connection"] and config["connection"]["ok"]),
-                    "quantization": "服务商管理", "mode": "云端 API", "active_requests": len(active)}
-        online = False
-        runtime = {"vision": False, "context_size": settings.context_size}
-        try:
-            health = await app.state.client.get("/health", timeout=2)
-            models = await app.state.client.get("/v1/models", timeout=2)
-            online = health.status_code == 200 and models.status_code == 200 and settings.model_id in [item["id"] for item in models.json()["data"]]
-            if online:
-                runtime = await runtime_info()
-        except (httpx.HTTPError, KeyError, ValueError):
-            pass
-        return {"online": online, "name": "Qwen3.5-9B", "model_id": settings.model_id,
-                "quantization": "Q4_K_M", "context_size": runtime["context_size"],
-                "image_input": online and runtime["vision"], "mode": "标准模式", "active_requests": len(active),
-                "default_output_tokens": settings.default_output_tokens, "max_output_tokens": settings.max_output_tokens,
-                "provider": "local", "ready": online}
+            return build_cloud_status(cloud, settings, request.state.user, len(active))
+        return await probe_local_status(app.state.client, settings, len(active))
 
     @app.get("/api/conversations")
     def list_conversations(request: Request):
@@ -251,7 +208,7 @@ def create_app(settings: Settings | None = None, transport=None, cloud_transport
             started, checkpoint, first_token = time.perf_counter(), time.perf_counter(), None
             try:
                 runtime = ({"provider": "cloud", "model_id": config.model_id, "vision": config.image_input, "context_size": config.context_size}
-                           if config else await runtime_info())
+                           if config else await fetch_local_runtime(app.state.client, settings))
                 # Self-description must come from running service capabilities, not model guesses.
                 capability_reply = match_vision_capability_reply(content, bool(body.image), runtime, config)
                 if capability_reply is not None:

@@ -1,0 +1,214 @@
+import base64
+import io
+import time
+import pytest
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from backend.auth_middleware import AuthMiddleware
+from backend.auth_store import (
+    AuthStore,
+    COOKIE,
+    SESSION_SECONDS,
+    password_hash,
+    valid_password,
+    verify_password,
+)
+from backend.media import (
+    build_system_prompt,
+    match_vision_capability_reply,
+    model_messages,
+    save_image,
+)
+from backend.providers import CloudConfig
+from backend.settings import Settings
+from backend.store import Store
+from backend.tests.helpers import TEST_PASSWORD
+
+
+def test_auth_store_constants_and_password_hashing():
+    assert COOKIE == "qwen_session"
+    assert SESSION_SECONDS == 7 * 24 * 3600
+
+    encoded = password_hash(TEST_PASSWORD)
+    assert encoded.startswith("scrypt$32768$8$3$")
+    assert verify_password(TEST_PASSWORD, encoded) is True
+    assert verify_password("wrong-password-1234", encoded) is False
+
+
+def test_valid_password_boundaries():
+    valid_password("a" * 12)
+    valid_password("b" * 128)
+    for bad in ("short11char", "c" * 129):
+        with pytest.raises(HTTPException) as exc:
+            valid_password(bad)
+        assert exc.value.status_code == 422
+
+
+def test_auth_store_session_rejects_empty_and_oversized_tokens(tmp_path):
+    store = AuthStore(tmp_path / "auth.sqlite3")
+    user = store.create_user("alice", TEST_PASSWORD, role="member", must_change=False)
+    token = store.issue(user["id"])
+
+    assert store.session("") is None
+    assert store.session("x" * 129) is None
+    assert store.session(token)["username"] == "alice"
+
+    store.revoke(token)
+    assert store.session(token) is None
+
+
+def test_auth_store_rate_limit_clears_user_bucket_after_success(tmp_path):
+    store = AuthStore(tmp_path / "auth.sqlite3")
+    store.create_user("bob", TEST_PASSWORD, role="member", must_change=False)
+
+    for _ in range(9):
+        with pytest.raises(HTTPException) as exc:
+            store.authenticate("bob", "wrong-password-1234", "127.0.0.1")
+        assert exc.value.status_code == 401
+
+    # 10th attempt with correct password succeeds and resets the user rate-limit bucket.
+    authed = store.authenticate("bob", TEST_PASSWORD, "127.0.0.1")
+    assert authed["username"] == "bob"
+
+    with pytest.raises(HTTPException) as exc:
+        store.authenticate("bob", "wrong-password-1234", "127.0.0.1")
+    assert exc.value.status_code == 401
+
+
+def test_auth_store_reserve_cloud_enforces_zero_and_daily_limit(tmp_path):
+    store = AuthStore(tmp_path / "auth.sqlite3")
+    user = store.create_user("carol", TEST_PASSWORD, role="member", must_change=False)
+
+    with pytest.raises(HTTPException) as exc:
+        store.reserve_cloud(user["id"], 0)
+    assert exc.value.status_code == 429
+
+    store.reserve_cloud(user["id"], 1)
+    with pytest.raises(HTTPException) as exc:
+        store.reserve_cloud(user["id"], 1)
+    assert exc.value.status_code == 429
+
+
+def test_auth_store_expires_old_sessions(tmp_path):
+    store = AuthStore(tmp_path / "auth.sqlite3")
+    user = store.create_user("dave", TEST_PASSWORD, role="member", must_change=False)
+    token = store.issue(user["id"])
+    with store.connection() as db:
+        db.execute("UPDATE sessions SET expires_at=?", (time.time() - 10,))
+    assert store.session(token) is None
+
+
+def _build_middleware_app(tmp_path):
+    app = FastAPI()
+    app.state.settings = Settings(data_dir=tmp_path, model_url="http://127.0.0.1:8080", model_id="qwen3.5-9b")
+    app.state.auth = AuthStore(tmp_path / "auth.sqlite3")
+    app.state.store = Store(tmp_path / "app.sqlite3")
+    app.add_middleware(AuthMiddleware)
+
+    @app.get("/public")
+    def public_page():
+        return {"ok": True}
+
+    @app.get("/api/health")
+    def api_health():
+        return {"status": "ok"}
+
+    @app.post("/api/conversations")
+    def create_conv():
+        return {"created": True}
+
+    return app
+
+
+def test_auth_middleware_passthrough_and_security_headers(tmp_path):
+    app = _build_middleware_app(tmp_path)
+    client = TestClient(app)
+
+    non_api = client.get("/public")
+    assert non_api.status_code == 200
+    assert "x-content-type-options" not in non_api.headers
+
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.headers["cache-control"] == "no-store"
+    assert health.headers["x-content-type-options"] == "nosniff"
+
+
+def test_auth_middleware_blocks_cross_site_and_non_json_writes(tmp_path):
+    app = _build_middleware_app(tmp_path)
+    user = app.state.auth.create_user("alice", TEST_PASSWORD, role="admin", must_change=False)
+    token = app.state.auth.issue(user["id"])
+    client = TestClient(app)
+    client.cookies.set(COOKIE, token)
+
+    cross_site = client.post("/api/conversations", headers={"sec-fetch-site": "cross-site"})
+    assert cross_site.status_code == 403
+
+    bad_origin = client.post("/api/conversations", headers={"origin": "https://evil.example"})
+    assert bad_origin.status_code == 403
+
+    bad_ct = client.post("/api/conversations", content="a=1", headers={"content-type": "text/plain"})
+    assert bad_ct.status_code == 415
+
+    empty_post = client.post("/api/conversations")
+    assert empty_post.status_code == 200
+
+
+def _sample_png_data_uri() -> str:
+    buffer = io.BytesIO()
+    Image.new("RGB", (8, 8), (12, 34, 56)).save(buffer, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
+def test_media_save_image_valid_and_invalid(tmp_path):
+    filename = save_image(_sample_png_data_uri(), tmp_path)
+    assert filename.endswith(".png")
+    assert (tmp_path / filename).is_file()
+
+    with pytest.raises(HTTPException) as bad_prefix:
+        save_image("data:image/gif;base64,AAAA", tmp_path)
+    assert bad_prefix.value.status_code == 422
+
+    with pytest.raises(HTTPException) as corrupt:
+        save_image("data:image/png;base64,bm90LWEtcG5n", tmp_path)
+    assert corrupt.value.status_code == 422
+
+
+def test_media_vision_capability_reply_variants():
+    local_on = {"provider": "local", "vision": True, "context_size": 32768, "model_id": "qwen3.5-9b"}
+    local_off = {**local_on, "vision": False}
+    cloud_on = CloudConfig(base_url="https://api.example.com", model_id="m1", image_input=True)
+    cloud_off = CloudConfig(base_url="https://api.example.com", model_id="m1", image_input=False)
+
+    assert "启用视觉能力" in match_vision_capability_reply("你可以识图吗？", False, local_on, None)
+    assert "未启用视觉能力" in match_vision_capability_reply("你能看图吗", False, local_off, None)
+    assert "支持图片输入" in match_vision_capability_reply("你可以识别我上传的图片吗？", False, local_on, cloud_on)
+    assert "未配置图片输入能力" in match_vision_capability_reply("你支持看图吗", False, local_off, cloud_off)
+    assert match_vision_capability_reply("你可以识图吗？", True, local_on, None) is None
+    assert match_vision_capability_reply("解释 KV cache", False, local_on, None) is None
+
+
+def test_media_model_messages_skips_incomplete_history_and_encodes_image(tmp_path):
+    filename = save_image(_sample_png_data_uri(), tmp_path)
+    settings = Settings(data_dir=tmp_path, model_url="http://127.0.0.1:8080", model_id="qwen3.5-9b")
+    runtime = {"provider": "local", "vision": True, "context_size": 32768, "model_id": "qwen3.5-9b"}
+    assert "32768 tokens" in build_system_prompt(settings, runtime)
+    conversation = {
+        "messages": [
+            {"id": "u1", "request_id": "r1", "role": "user", "content": "失败回合", "image": None},
+            {"id": "a1", "request_id": "r1", "role": "assistant", "content": "", "status": "error"},
+            {"id": "u2", "request_id": "r2", "role": "user", "content": "成功回合", "image": None},
+            {"id": "a2", "request_id": "r2", "role": "assistant", "content": "历史回答", "status": "completed"},
+            {"id": "u3", "request_id": "r3", "role": "user", "content": "", "image": filename},
+        ]
+    }
+    built = model_messages(conversation, "u3", tmp_path, settings, runtime)
+    assert [m["role"] for m in built] == ["system", "user", "assistant", "user"]
+    assert built[1]["content"] == "成功回合"
+    assert built[2]["content"] == "历史回答"
+    assert built[3]["content"][0]["text"] == "请描述这张图片。"
+    assert built[3]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+

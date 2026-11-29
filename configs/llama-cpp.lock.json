@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/ggml-org/llama.cpp.git",
+  "commit": "2a8bf0f593472159d8805e9c2a6efb482634db05",
+  "cuda_architectures": "120a",
+  "build_type": "Release",
+  "targets": ["llama-app", "llama-cli", "llama-server", "llama-bench"]
+}

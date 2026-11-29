@@ -1,0 +1,140 @@
+{
+  "checked_at": "2026-11-27T12:58:32.319345+00:00",
+  "base_url": "http://127.0.0.1:8010",
+  "capability_description": {
+    "message": {
+      "id": "e19602a328fe4cc2bbf9c6aeea91199f",
+      "conversation_id": "8946d20cd8e042e1b47c5d674264f12b",
+      "request_id": "a8b588a21aeb4be8ad5942e38b5f32fc",
+      "role": "assistant",
+      "content": "是的，我可以分析用户上传的 PNG、JPEG 或 WebP 格式的图片。当前平台支持的最大上下文窗口为 32768 tokens，涵盖了系统提示、历史对话及当前交互内容。模型部署版本为 qwen3.5-9b，采用本地 Q4_K_M 量化模式运行。",
+      "image": null,
+      "status": "completed",
+      "error": null,
+      "metrics": {
+        "elapsed_ms": 1344.85664299973,
+        "first_token_ms": 200.08910100114008,
+        "tokens_per_second": 59.543719976392666,
+        "output_tokens": 69,
+        "input_tokens": 223,
+        "finish_reason": "stop",
+        "response_source": "model",
+        "provider": "local",
+        "model_id": "qwen3.5-9b",
+        "model_name": "Qwen3.5-9B"
+      },
+      "created_at": "2026-11-27T12:58:32.586224+00:00",
+      "image_url": null
+    },
+    "observed_first_token_ms": 218.53310000005877
+  },
+  "grounded_vision_capability": {
+    "message": {
+      "id": "7108032abcfc4e879b52e4455c3f3661",
+      "conversation_id": "8946d20cd8e042e1b47c5d674264f12b",
+      "request_id": "0f7173c3c6bf440fbbe3dd0faf27eec7",
+      "role": "assistant",
+      "content": "可以。当前推理服务已确认启用视觉能力。请点击输入框旁的图片按钮上传 PNG、JPEG 或 WebP 图片，再提出问题；我会根据实际收到的图片分析。",
+      "image": null,
+      "status": "completed",
+      "error": null,
+      "metrics": {
+        "elapsed_ms": 7.228323000163073,
+        "first_token_ms": 7.220966999739176,
+        "tokens_per_second": null,
+        "output_tokens": null,
+        "input_tokens": null,
+        "finish_reason": null,
+        "response_source": "runtime",
+        "provider": "local",
+        "model_id": "qwen3.5-9b",
+        "model_name": "Qwen3.5-9B"
+      },
+      "created_at": "2026-11-27T12:58:33.950481+00:00",
+      "image_url": null
+    },
+    "observed_first_token_ms": 26.438300001245807
+  },
+  "text": {
+    "message": {
+      "id": "8e0612d8c6244865b93c395c5a6c1a2d",
+      "conversation_id": "0e8f72719e5a4dcc84f1382b803eb025",
+      "request_id": "b31418411d15476a81e9b10408df87f9",
+      "role": "assistant",
+      "content": "连接成功。",
+      "image": null,
+      "status": "completed",
+      "error": null,
+      "metrics": {
+        "elapsed_ms": 155.2253070003644,
+        "first_token_ms": 96.11897600007069,
+        "tokens_per_second": 52.82620179609086,
+        "output_tokens": 4,
+        "input_tokens": 210,
+        "finish_reason": "stop",
+        "response_source": "model",
+        "provider": "local",
+        "model_id": "qwen3.5-9b",
+        "model_name": "Qwen3.5-9B"
+      },
+      "created_at": "2026-11-27T12:58:33.972464+00:00",
+      "image_url": null
+    },
+    "observed_first_token_ms": 100.04180000032648
+  },
+  "stopped": {
+    "message": {
+      "id": "1c95aa961c064c88b0fba0e48ff6a970",
+      "conversation_id": "0e8f72719e5a4dcc84f1382b803eb025",
+      "request_id": "b6063a5cf5264f52a3f0906eb886f0d1",
+      "role": "assistant",
+      "content": "C",
+      "image": null,
+      "status": "stopped",
+      "error": null,
+      "metrics": {
+        "elapsed_ms": 180.1156159999664,
+        "first_token_ms": 160.679855998751,
+        "tokens_per_second": null,
+        "output_tokens": null,
+        "input_tokens": null,
+        "finish_reason": null,
+        "response_source": "model",
+        "provider": "local",
+        "model_id": "qwen3.5-9b",
+        "model_name": "Qwen3.5-9B"
+      },
+      "created_at": "2026-11-27T12:58:33.700280+00:00",
+      "image_url": null
+    },
+    "observed_first_token_ms": 164.16010000102688
+  },
+  "vision": {
+    "message": {
+      "id": "944d5ac021f64de2887f7cf932577c62",
+      "conversation_id": "19fa28dc7ab943b78a192f8ef5a74eb0",
+      "request_id": "51b8d3eb8d8543d3b79ffdb9c0423040",
+      "role": "assistant",
+      "content": "根据图片内容：\n\n- 左侧是一个**红色圆形**。\n- 右侧是一个**蓝色正方形**。",
+      "image": null,
+      "status": "completed",
+      "error": null,
+      "metrics": {
+        "elapsed_ms": 558.9225910007372,
+        "first_token_ms": 176.60941900066973,
+        "tokens_per_second": 57.80422759100881,
+        "output_tokens": 23,
+        "input_tokens": 345,
+        "finish_reason": "stop",
+        "response_source": "model",
+        "provider": "local",
+        "model_id": "qwen3.5-9b",
+        "model_name": "Qwen3.5-9B"
+      },
+      "created_at": "2026-11-27T12:58:33.938518+00:00",
+      "image_url": null
+    },
+    "observed_first_token_ms": 199.01299999946787
+  },
+  "passed": true
+}

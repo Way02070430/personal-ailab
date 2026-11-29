@@ -1,0 +1,42 @@
+{
+  "checked_at": "2026-11-27T14:20:39.930753+00:00",
+  "mode": "isolated loopback simulation",
+  "external_provider_tested": false,
+  "passed": true,
+  "cloud_metrics": {
+    "elapsed_ms": 12.86975800030632,
+    "first_token_ms": 10.47056000061275,
+    "tokens_per_second": null,
+    "output_tokens": 8,
+    "input_tokens": 10,
+    "finish_reason": "stop",
+    "response_source": "model",
+    "provider": "cloud",
+    "model_id": "loopback-test-model",
+    "model_name": "模拟云端"
+  },
+  "local_metrics": {
+    "elapsed_ms": 537.3421399999643,
+    "first_token_ms": 429.8802680004883,
+    "tokens_per_second": 29.199069522984534,
+    "output_tokens": 4,
+    "input_tokens": 210,
+    "finish_reason": "stop",
+    "response_source": "model",
+    "provider": "local",
+    "model_id": "qwen3.5-9b",
+    "model_name": "Qwen3.5-9B"
+  },
+  "credential_returned_to_browser": false,
+  "cloud_http_requests": [
+    {
+      "method": "GET",
+      "authorization_present": true
+    },
+    {
+      "method": "POST",
+      "model": "loopback-test-model",
+      "authorization_present": true
+    }
+  ]
+}

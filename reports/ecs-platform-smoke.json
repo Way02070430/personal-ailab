@@ -1,0 +1,87 @@
+{
+  "checked_at": "2026-11-27T14:42:30.995502+00:00",
+  "base_url": "http://127.0.0.1:8012",
+  "paid_cloud_generations": 0,
+  "anonymous_data_status": 401,
+  "cookie_names": [
+    "qwen_ecs_session"
+  ],
+  "existing_conversations": 4,
+  "local_model": {
+    "model_id": "qwen3.5-9b",
+    "context_size": 32768,
+    "image_input": true,
+    "max_output_tokens": 16384
+  },
+  "cloud_configuration": {
+    "model_id": "deepseek-flash",
+    "key_set": true,
+    "ready": true
+  },
+  "cloud_models_lookup": {
+    "ok": true,
+    "message": "连接成功，模型列表中已找到所选模型；尚未发送聊天请求。"
+  },
+  "text": {
+    "status": "completed",
+    "content": "部署连接成功。",
+    "metrics": {
+      "elapsed_ms": 652.308302000165,
+      "first_token_ms": 568.626497999503,
+      "tokens_per_second": 49.059889860547266,
+      "output_tokens": 5,
+      "input_tokens": 211,
+      "finish_reason": "stop",
+      "response_source": "model",
+      "provider": "local",
+      "model_id": "qwen3.5-9b",
+      "model_name": "Qwen3.5-9B"
+    },
+    "observed_first_token_ms": 621.6638229998352,
+    "persisted_matches": true
+  },
+  "vision": {
+    "status": "completed",
+    "content": "红色",
+    "metrics": {
+      "elapsed_ms": 2579.0748850004093,
+      "first_token_ms": 2555.5117780004366,
+      "tokens_per_second": 45.296009421569956,
+      "output_tokens": 2,
+      "input_tokens": 225,
+      "finish_reason": "stop",
+      "response_source": "model",
+      "provider": "local",
+      "model_id": "qwen3.5-9b",
+      "model_name": "Qwen3.5-9B"
+    },
+    "observed_first_token_ms": 2639.2155009998532,
+    "persisted_matches": true
+  },
+  "image_roundtrip": true,
+  "stop": {
+    "status": "stopped",
+    "content": "生成从 1 到 ",
+    "metrics": {
+      "elapsed_ms": 466.1821889994826,
+      "first_token_ms": 330.897093999738,
+      "tokens_per_second": null,
+      "output_tokens": null,
+      "input_tokens": null,
+      "finish_reason": null,
+      "response_source": "model",
+      "provider": "local",
+      "model_id": "qwen3.5-9b",
+      "model_name": "Qwen3.5-9B"
+    },
+    "observed_first_token_ms": 374.1100250008458,
+    "persisted_matches": true
+  },
+  "passed": true,
+  "test_conversation_cleanup": [
+    204,
+    204,
+    204
+  ],
+  "original_conversations_retained": true
+}

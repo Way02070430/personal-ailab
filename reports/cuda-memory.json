@@ -1,0 +1,43 @@
+{
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "elements": 33554432,
+  "bytes_per_array": 134217728,
+  "l2_bytes": 33554432,
+  "block_threads": 256,
+  "repeats_per_sample": 20,
+  "samples_per_layout": 7,
+  "kernel_only": true,
+  "verified_all_elements": true,
+  "layouts": [
+    {
+      "stride": 1,
+      "median_ms": 0.724118,
+      "effective_gb_s": 370.707,
+      "samples_ms": [
+        0.71876,
+        0.743358,
+        0.74453,
+        0.710392,
+        0.740459,
+        0.724118,
+        0.718189
+      ]
+    },
+    {
+      "stride": 32,
+      "median_ms": 20.7908,
+      "effective_gb_s": 12.9113,
+      "samples_ms": [
+        20.5889,
+        20.7681,
+        20.8514,
+        21.2416,
+        20.8899,
+        20.6762,
+        20.7908
+      ]
+    }
+  ],
+  "checked_at": "2026-11-28T11:28:50.980564+00:00",
+  "scope": "standalone access experiment; not an LLM speedup"
+}

@@ -1,0 +1,76 @@
+# 从当前服务开始学习 C++ 和 CUDA
+
+## 第一轮测量：2026-11-28
+
+机器为 RTX 5060 Ti 16 GiB、i5-13400F、32 GiB RAM；WSL2，CUDA Toolkit 12.8，llama.cpp Release / sm_120a。模型仍为锁定 SHA256 的 Qwen3.5-9B Q4_K_M，32K 上下文、单 slot、全部层卸载 GPU。本轮没有更换模型或修改生产推理参数。
+
+新增脚本 `scripts/benchmark-inference.py`：使用原生 `/completion`，固定实际 token ID 输入长度、seed 42、贪心采样、强制产生 128 tokens，关闭输入缓存；预热不计入结果，各长度测 3 次取中位数。它不写聊天数据库、不调用云端 API。此处生成内容不做质量评估，也不代表聊天模板、图片或多人并发的完整性能。
+
+| 输入 tokens | 首段可见文字 ms | 输入处理 tokens/s | 逐 token 生成 tokens/s |
+| --- | ---: | ---: | ---: |
+| 256 | 117.8 | 2198.8 | 60.77 |
+| 2048 | 645.8 | 3179.3 | 59.92 |
+| 8192 | 2477.4 | 3310.6 | 58.40 |
+
+原始结果含每轮计时及运行配置，见 `reports/inference-baseline.json`。`first_content_ms` 是客户端收到第一段非空文字的时间，可能晚于内部第一个 token。服务端的 `prompt_ms` 与 `predicted_ms` 分开记录。128-token 样本不能精确预测万 token 长输出的速度和显存变化；按 60 tokens/s 粗估，1 万 tokens 单是生成就要约 167 秒。
+
+健康请求复用连接的 10 次 RTT 中位数：引擎约 0.59 ms，本地平台约 1.29 ms，云端私有入口约 28.32 ms。这里只测健康接口，不能把差值当作完整流式聊天的代理开销；生成链路有两条 SSH 隧道、排队、SQLite 和 SSE 行为。现有完整链路功能验收见 `reports/ecs-platform-smoke.json`。
+
+## 已验证的缓存效果
+
+`--prefix-reuse-only` 对同一段 2048-token 输入连续比较：每对先关闭缓存，再打开缓存，输出均为 128 tokens；共 3 对。冷请求首段文字中位数约 634.05 ms，重复前缀请求约 49.36 ms，减少约 92.2%；服务端报告复用了 2044 tokens。证据为 `reports/prefix-cache-experiment.json`。
+
+这是已有引擎前缀缓存的受控演示，没有新写 GPU kernel，也没有证明普通聊天整体加速了 12 倍。已有引擎默认允许缓存；命中需要前缀 token 一致、状态仍可复用。当前只有一个 slot，切换用户或会话可能影响缓存命中。下一步应比较真实技术问答的连续追问、切换会话、长历史，再决定是否改应用。
+
+## 如何沿着实际源码学 C++
+
+先区分两段工作：prefill 一次处理一批输入 token；decode 每轮产生后续 token。相同的权重矩阵，参与运算的 token 数量不同，算术复用、访存和 kernel 选择也会变化。
+
+按本项目锁定 commit 阅读，而非照着别的版本的行号找：
+
+1. `third_party/llama.cpp/tools/server/server-context.cpp`：搜索 `llama_decode`。先理解请求如何变成 batch、slot 怎样调度，输入处理和生成怎样共用引擎。
+2. `third_party/llama.cpp/src/llama-context.cpp`：搜索 `llama_decode`、`ggml_backend_sched_graph_compute_async`。画出 batch 到计算图、后端调度的调用关系。学习 `std::unique_ptr`、对象生命周期、返回状态和异步执行。
+3. `third_party/llama.cpp/src/models/qwen35.cpp`：看 `graph::graph`、`build_layer_attn_linear`、`build_layer_ffn`。当前 Qwen3.5 路径混合 gated delta net 线性注意力和完整注意力，不能把所有层都按传统完整 KV cache 理解。
+4. `third_party/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu`：看 `ggml_cuda_mul_mat`。记录 `src0/src1/dst`、`ne` 形状与 `nb` 字节步长，以及 MMVF/MMVQ/MMQ/cuBLAS 的分支条件；不要只凭模型名字猜实际执行分支。
+5. `third_party/llama.cpp/ggml/src/ggml-cuda/mmvq.cu`：搜索 `mul_mat_vec_q`、`ggml_cuda_kernel_launch`。理解模板参数、量化数据、线程布局、归约；MMQ 路径再看 `mmq.cu` 和 `mmq-config-blackwell.cuh`。
+
+本轮没有改动第三方源码。以后修改 kernel 时，先在自己实验目录验证数学结果、边界和性能，再决定是否接入引擎；不直接覆盖当前运行版本。
+
+## 第一份亲手可运行的 CUDA 实验
+
+实验代码：`labs/cuda-memory/access.cu`。两个版本执行相同的 `output[index] = input[index] + 1`，仅改变相邻线程对应的索引。它是显存访问练习，不是量化矩阵乘法实现。
+
+输入和输出各 128 MiB，大于本机报告的 32 MiB L2；额外占用显存约 256 MiB。256 线程/block，每种布局 7 组，每组计时 20 次，交替顺序；CUDA event 测 GPU 区间，传输与 CPU 全量验证不计入 kernel 时间。每组检查所有输出，内存用 RAII 管理，失败时报告 CUDA 错误。
+
+| 访问方式 | 单次中位数 ms | 有效带宽 GB/s |
+| --- | ---: | ---: |
+| 相邻线程访问相邻 float | 0.724 | 370.71 |
+| 相邻线程跨 32 个 float | 20.791 | 12.91 |
+
+有效带宽定义为 `(读字节数 + 写字节数) / 耗时`，不等于硬件计数器测到的 DRAM 实际流量。相邻访问约快 28.7 倍，原因需要结合合并访存与访问事务理解；不能把这个倍率写成 Qwen 推理加速。方法参考 [NVIDIA CUDA Best Practices Guide](https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html) 的计时、带宽和 coalesced access 章节。
+
+在 PowerShell 重跑：
+
+```powershell
+wsl -d Ubuntu-24.04 -- /home/pc/.venvs/personal-qwen/bin/python /mnt/d/code/personal-qwen/scripts/benchmark-inference.py
+wsl -d Ubuntu-24.04 -- /home/pc/.venvs/personal-qwen/bin/python /mnt/d/code/personal-qwen/scripts/benchmark-inference.py --prefix-reuse-only --report /mnt/d/code/personal-qwen/reports/prefix-cache-experiment.json
+wsl -d Ubuntu-24.04 -- bash /mnt/d/code/personal-qwen/scripts/run-cuda-memory.sh
+```
+
+不要在聊天生成、游戏或其他 GPU 计算同时运行时比较数字。报告会覆盖同名文件；对照实验请为基准脚本传不同 `--report`，CUDA 实验则先另存原始报告。
+
+先亲手完成这些小练习，每次只改一个变量：
+
+1. 用纸算出 `tid=0..31` 在 stride 1 和 32 时对应的地址。解释为什么所有元素恰好写一次、为什么没有数据竞争。
+2. 把 block 从 256 改为 128，再改成 512，记录 7 组中位数和范围，检查所有输出仍正确。不能只比较一次运行。
+3. 解释为何 `cudaEventSynchronize` 必不可少，为什么只用 CPU 时钟包住 launch 会低估 GPU 工作时间。
+4. 解释 `DeviceBuffer` 为什么禁用复制，析构函数为什么不抛异常。再解释 `const float*` 和 `float* const` 的差别。
+5. 回到 `ggml_cuda_mul_mat`，说明为什么“一次处理 2048 token”和“逐个生成 token”可能选择不同计算实现。实际分支需要 profiler 或日志确认。
+
+## 下一轮优化的证据门槛
+
+当前可以确认长输入增加 prefill 等待、生成阶段约 60 tokens/s，前缀命中能减少重复输入处理。显存访问成本是值得验证的假设，但还不能断言生成已被显存带宽限制。
+
+实测工具限制：Nsight Compute 2025.1.1 在 WSL 报 `LibraryNotLoaded`；Nsight Systems 2024.6.2 虽生成报告，但导出提示没有 CUDA kernel 数据。因此本轮没有有效的引擎 kernel 占比、DRAM 吞吐或 occupancy 测量；没有据此选择要改的内核。详见 `reports/profiling-status.json`。下一步先核对分析工具与当前驱动的兼容性，再在空闲维护窗口抓取受控引擎工作负载；不为抓数据而更换正在工作的 CUDA/驱动。
+
+拿到证据之后：按耗时占比选择一个算子，先读懂 C++ 调度和 CUDA kernel；修改后用相同输入、输出长度、精度和预热规则 A/B 比较，并检查正确性。参数或 kernel 的微基准提升之后，还要回到真实平台测端到端收益。没有质量评测时，不用更低量化精度换来的速度宣称“无损优化”。

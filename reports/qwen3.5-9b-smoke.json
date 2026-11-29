@@ -1,0 +1,767 @@
+{
+  "verified_at_utc": "2026-11-27T11:13:10.661101+00:00",
+  "model_config": {
+    "upstream_model": "Qwen/Qwen3.5-9B",
+    "repository": "unsloth/Qwen3.5-9B-GGUF",
+    "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+    "quantization": "Q4_K_M",
+    "model_directory": "models/qwen3.5-9b",
+    "files": [
+      {
+        "role": "model",
+        "filename": "Qwen3.5-9B-Q4_K_M.gguf",
+        "size": 5680522464,
+        "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+      },
+      {
+        "role": "projector",
+        "filename": "mmproj-F16.gguf",
+        "size": 918166080,
+        "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f"
+      }
+    ],
+    "server": {
+      "host": "127.0.0.1",
+      "port": 8080,
+      "alias": "qwen3.5-9b",
+      "context_size": 8192,
+      "parallel": 1,
+      "max_tokens": 1024,
+      "enable_thinking": false,
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "presence_penalty": 1.5,
+      "repeat_penalty": 1.0
+    }
+  },
+  "base_url": "http://127.0.0.1:8080",
+  "health": {
+    "status": "ok"
+  },
+  "models": {
+    "models": [
+      {
+        "name": "qwen3.5-9b",
+        "model": "qwen3.5-9b",
+        "modified_at": "",
+        "size": "",
+        "digest": "",
+        "type": "model",
+        "description": "",
+        "tags": [
+          ""
+        ],
+        "capabilities": [
+          "completion",
+          "multimodal"
+        ],
+        "parameters": "",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "",
+          "families": [
+            ""
+          ],
+          "parameter_size": "",
+          "quantization_level": ""
+        }
+      }
+    ],
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen3.5-9b",
+        "aliases": [
+          "qwen3.5-9b"
+        ],
+        "tags": [],
+        "object": "model",
+        "architecture": {
+          "input_modalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "output_modalities": [
+            "text"
+          ]
+        },
+        "created": 1795777990,
+        "owned_by": "llamacpp",
+        "meta": {
+          "vocab_type": 2,
+          "n_vocab": 248320,
+          "n_ctx": 8192,
+          "n_ctx_train": 262144,
+          "n_embd": 4096,
+          "n_params": 8953803264,
+          "size": 5669554176,
+          "ftype": "Q4_K - Medium"
+        }
+      }
+    ]
+  },
+  "scope": "Single-request functional smoke checks; not a full quality or throughput benchmark.",
+  "text": {
+    "prompt": "请用中文简要解释KV cache，并计算17乘23。答案必须包含计算结果。",
+    "elapsed_seconds": 6.158813903000009,
+    "response": {
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "KV Cache 是大型语言模型（LLM）中用于加速推理的关键技术。在生成文本时，模型需要存储每个输入 token 对应的键（Key）和值（Value）向量。随着对话变长，这些历史数据会占用大量显存并增加计算负担。KV Cache 机制将这些已计算的 Key 和 Value 预先缓存起来，使得在生成后续 token 时，模型无需重复处理之前的历史信息，从而显著提升了推理速度并降低了显存消耗。\n\n关于您的计算请求：\n17 × 23 = 391"
+          }
+        }
+      ],
+      "created": 1795777996,
+      "model": "qwen3.5-9b",
+      "system_fingerprint": "b1-2a8bf0f",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 121,
+        "prompt_tokens": 33,
+        "total_tokens": 154,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "id": "chatcmpl-1gMPi4c9cEu1q7AnljtPf8T4Kbw3riyD",
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 33,
+        "prompt_ms": 3810.826,
+        "prompt_per_token_ms": 115.47957575757576,
+        "prompt_per_second": 8.65953995275565,
+        "predicted_n": 121,
+        "predicted_ms": 2345.463,
+        "predicted_per_token_ms": 19.545525,
+        "predicted_per_second": 51.162606274326215
+      }
+    }
+  },
+  "stream": {
+    "prompt": "用不超过80个汉字说明Python列表和元组的区别。",
+    "first_content_seconds": 0.10871110100015358,
+    "elapsed_seconds": 0.6944110120002733,
+    "content": "列表可变，支持增删改；元组不可变，更安全且节省内存。两者都存储有序数据，但列表灵活，元组轻量。",
+    "events": [
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "role": "assistant",
+              "content": null
+            }
+          }
+        ],
+        "created": 1795777996,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "列表"
+            }
+          }
+        ],
+        "created": 1795777996,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "可变"
+            }
+          }
+        ],
+        "created": 1795777996,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "，"
+            }
+          }
+        ],
+        "created": 1795777996,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "支持"
+            }
+          }
+        ],
+        "created": 1795777996,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "增"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "删"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "改"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "；"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "元"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "组"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "不可"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "变"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "，"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "更安全"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "且"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "节省"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "内存"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "。"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "两者"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "都"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "存储"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "有序"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "数据"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "，"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "但"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "列表"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "灵活"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "，"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "元"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "组"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "轻量"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": null,
+            "index": 0,
+            "delta": {
+              "content": "。"
+            }
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "delta": {}
+          }
+        ],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk"
+      },
+      {
+        "choices": [],
+        "created": 1795777997,
+        "id": "chatcmpl-C3wnWebtNB1zsoWZaer3MkDqbEiHesHz",
+        "model": "qwen3.5-9b",
+        "system_fingerprint": "b1-2a8bf0f",
+        "object": "chat.completion.chunk",
+        "usage": {
+          "completion_tokens": 33,
+          "prompt_tokens": 26,
+          "total_tokens": 59,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 26,
+          "prompt_ms": 72.713,
+          "prompt_per_token_ms": 2.7966538461538457,
+          "prompt_per_second": 357.57017314648004,
+          "predicted_n": 33,
+          "predicted_ms": 585.631,
+          "predicted_per_token_ms": 18.30096875,
+          "predicted_per_second": 54.64191615539478
+        }
+      }
+    ]
+  },
+  "vision": {
+    "prompt": "用一句中文描述左右两个图形的颜色和形状。",
+    "expected": "Left: red circle. Right: blue square.",
+    "elapsed_seconds": 3.1441543989999445,
+    "response": {
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "左边的图形是红色的圆形，右边的图形是蓝色的正方形。"
+          }
+        }
+      ],
+      "created": 1795778000,
+      "model": "qwen3.5-9b",
+      "system_fingerprint": "b1-2a8bf0f",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 14,
+        "prompt_tokens": 153,
+        "total_tokens": 167,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "id": "chatcmpl-dCTawX6wGV3hzilYUO8yt80oD1LLhfgS",
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 153,
+        "prompt_ms": 2864.501,
+        "prompt_per_token_ms": 18.722228758169937,
+        "prompt_per_second": 53.4124442616707,
+        "predicted_n": 14,
+        "predicted_ms": 242.876,
+        "predicted_per_token_ms": 18.68276923076923,
+        "predicted_per_second": 53.525255686029084
+      }
+    }
+  }
+}

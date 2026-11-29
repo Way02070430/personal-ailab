@@ -1,0 +1,22 @@
+{
+  "before": {
+    "conversations": 4,
+    "messages": 26,
+    "message_digest": "3febf05cc171b54380b459059ba5c66ee9d4f08f971c8a33fd0c3a42fffe8ec1"
+  },
+  "after": {
+    "conversations": 4,
+    "messages": 26,
+    "message_digest": "3febf05cc171b54380b459059ba5c66ee9d4f08f971c8a33fd0c3a42fffe8ec1"
+  },
+  "preserved": true,
+  "all_legacy_owned_by_admin": true,
+  "backups": [
+    "before-accounts-fd754adb023c465b98f81aefd6aa77e9.sqlite3"
+  ],
+  "unauthenticated_conversations_status": 401,
+  "initial_admin_login_status": 200,
+  "initial_admin_requires_password_change": true,
+  "pre_password_change_access_status": 403,
+  "password_file_permissions": "0o600"
+}

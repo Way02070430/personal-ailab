@@ -1,0 +1,50 @@
+{
+  "containers": [
+    {
+      "service": "platform",
+      "status": "running",
+      "health": "healthy",
+      "image_id": "sha256:7707155f012caa0d419d35a02809ac8829e60248cbaa5c36ec035f09cc45a325",
+      "memory_limit_bytes": 805306368,
+      "read_only_rootfs": true,
+      "user": "10001:10001",
+      "network": "host"
+    },
+    {
+      "service": "caddy",
+      "status": "running",
+      "health": null,
+      "image_id": "sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b",
+      "memory_limit_bytes": 134217728,
+      "read_only_rootfs": true,
+      "user": "",
+      "network": "host"
+    }
+  ],
+  "database": {
+    "conversations": 4,
+    "messages": 26,
+    "streaming": 0
+  },
+  "data_file_permissions": {
+    "app.sqlite3": {
+      "mode": "0o600",
+      "uid": 10001
+    },
+    "auth.sqlite3": {
+      "mode": "0o600",
+      "uid": 10001
+    },
+    "cloud-credential.json": {
+      "mode": "0o600",
+      "uid": 10001
+    }
+  },
+  "listeners": "State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess\nLISTEN 0      128        127.0.0.1:18080      0.0.0.0:*          \nLISTEN 0      2048       127.0.0.1:18011      0.0.0.0:*          \nLISTEN 0      4096       127.0.0.1:18010      0.0.0.0:*          \nLISTEN 0      4096       127.0.0.1:44595      0.0.0.0:*          \nLISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*          \nLISTEN 0      4096         0.0.0.0:22         0.0.0.0:*          \nLISTEN 0      4096      127.0.0.54:53         0.0.0.0:*          \nLISTEN 0      4096            [::]:22            [::]:*",
+  "memory": "total        used        free      shared  buff/cache   available\nMem:           1.7Gi       669Mi        86Mi       2.8Mi       1.1Gi       1.0Gi\nSwap:          4.0Gi       524Ki       4.0Gi",
+  "disk": "Filesystem      Size  Used Avail Use% Mounted on\n/dev/vda3        40G  7.6G   30G  21% /",
+  "docker_memory": "personal-qwen-platform-1 42.19MiB / 768MiB\npersonal-qwen-caddy-1 9.48MiB / 128MiB",
+  "caddy_version": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=",
+  "domain_config_active": false,
+  "public_http_published": false
+}

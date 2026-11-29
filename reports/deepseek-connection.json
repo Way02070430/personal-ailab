@@ -1,0 +1,24 @@
+{
+  "checked_at": "2026-11-27T13:03:16.772341+00:00",
+  "provider": "DeepSeek",
+  "model_id": "deepseek-flash",
+  "chat_requests_sent": 1,
+  "max_output_budget": 32,
+  "thinking_mode": "disabled",
+  "status": "completed",
+  "answer": "OK",
+  "metrics": {
+    "elapsed_ms": 321.4228439992439,
+    "first_token_ms": 145.88079099848983,
+    "tokens_per_second": null,
+    "output_tokens": 1,
+    "input_tokens": 168,
+    "finish_reason": "stop",
+    "response_source": "model",
+    "provider": "cloud",
+    "model_id": "deepseek-flash",
+    "model_name": "DeepSeek Flash"
+  },
+  "error": null,
+  "conversation_id": "bf569b6a3fd845e0933a0c1cc91349c8"
+}

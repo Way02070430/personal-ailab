@@ -1,0 +1,223 @@
+{
+  "checked_at": "2026-11-28T11:31:52.483542+00:00",
+  "engine_lock": {
+    "repository": "https://github.com/ggml-org/llama.cpp.git",
+    "commit": "2a8bf0f593472159d8805e9c2a6efb482634db05",
+    "cuda_architectures": "120a",
+    "build_type": "Release",
+    "targets": [
+      "llama-app",
+      "llama-cli",
+      "llama-server",
+      "llama-bench"
+    ]
+  },
+  "model_sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+  "method": {
+    "endpoint": "127.0.0.1:8080/completion",
+    "cache_prompt": "false then true in each pair",
+    "ignore_eos": true,
+    "temperature": 0,
+    "seed": 42,
+    "output_tokens": 128,
+    "repeats": 3,
+    "warmup_excluded": true,
+    "concurrency": 1,
+    "quality_evaluation": false,
+    "experiment": "paired cold / repeated identical 2048-token prefix"
+  },
+  "health_rtt_ms": {
+    "http://127.0.0.1:8080": {
+      "median": 0.7038274999899841,
+      "min": 0.574609000068449,
+      "max": 1.1472160000494114
+    },
+    "http://127.0.0.1:8010": {
+      "median": 1.1385790000417728,
+      "min": 1.0411209999574567,
+      "max": 1.2769410000146308
+    },
+    "http://127.0.0.1:8012": {
+      "median": 28.155260000005455,
+      "min": 27.92767300002197,
+      "max": 29.536177999943902
+    }
+  },
+  "runs": [
+    {
+      "repeat": 1,
+      "cold": {
+        "first_content_ms": 634.0489429999252,
+        "wall_ms": 2669.5371619999833,
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 2048,
+          "prompt_ms": 632.38,
+          "prompt_per_token_ms": 0.308779296875,
+          "prompt_per_second": 3238.559094215503,
+          "predicted_n": 128,
+          "predicted_ms": 2035.458,
+          "predicted_per_token_ms": 16.027228346456692,
+          "predicted_per_second": 62.39381996582588
+        },
+        "tokens_cached": 2175
+      },
+      "warm": {
+        "first_content_ms": 48.34471099991333,
+        "wall_ms": 2073.8205389999393,
+        "timings": {
+          "cache_n": 2044,
+          "prompt_n": 4,
+          "prompt_ms": 46.898,
+          "prompt_per_token_ms": 11.7245,
+          "prompt_per_second": 85.291483645358,
+          "predicted_n": 128,
+          "predicted_ms": 2025.113,
+          "predicted_per_token_ms": 15.945771653543307,
+          "predicted_per_second": 62.71254986758763
+        },
+        "tokens_cached": 2175
+      }
+    },
+    {
+      "repeat": 2,
+      "cold": {
+        "first_content_ms": 656.6735799999606,
+        "wall_ms": 2636.9151210000155,
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 2048,
+          "prompt_ms": 655.225,
+          "prompt_per_token_ms": 0.31993408203125,
+          "prompt_per_second": 3125.643862795223,
+          "predicted_n": 128,
+          "predicted_ms": 1980.074,
+          "predicted_per_token_ms": 15.591133858267717,
+          "predicted_per_second": 64.13901702663637
+        },
+        "tokens_cached": 2175
+      },
+      "warm": {
+        "first_content_ms": 50.965451000024586,
+        "wall_ms": 1997.8133480000224,
+        "timings": {
+          "cache_n": 2044,
+          "prompt_n": 4,
+          "prompt_ms": 49.536,
+          "prompt_per_token_ms": 12.384,
+          "prompt_per_second": 80.74935400516796,
+          "predicted_n": 128,
+          "predicted_ms": 1946.54,
+          "predicted_per_token_ms": 15.327086614173227,
+          "predicted_per_second": 65.24397135430046
+        },
+        "tokens_cached": 2175
+      }
+    },
+    {
+      "repeat": 3,
+      "cold": {
+        "first_content_ms": 605.0628910001024,
+        "wall_ms": 2562.6497680000284,
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 2048,
+          "prompt_ms": 603.439,
+          "prompt_per_token_ms": 0.29464794921875,
+          "prompt_per_second": 3393.88074022395,
+          "predicted_n": 128,
+          "predicted_ms": 1957.349,
+          "predicted_per_token_ms": 15.4121968503937,
+          "predicted_per_second": 64.88367685067917
+        },
+        "tokens_cached": 2175
+      },
+      "warm": {
+        "first_content_ms": 49.35528700002578,
+        "wall_ms": 2084.7438530000773,
+        "timings": {
+          "cache_n": 2044,
+          "prompt_n": 4,
+          "prompt_ms": 47.746,
+          "prompt_per_token_ms": 11.9365,
+          "prompt_per_second": 83.77665144724165,
+          "predicted_n": 128,
+          "predicted_ms": 2035.109,
+          "predicted_per_token_ms": 16.02448031496063,
+          "predicted_per_second": 62.404519856184606
+        },
+        "tokens_cached": 2175
+      }
+    }
+  ],
+  "summary": [],
+  "paid_cloud_requests": 0,
+  "gpu_before": "NVIDIA GeForce RTX 5060 Ti, 621.01, 16311, 8821, 38.30, 16.60",
+  "engine_settings": {
+    "total_slots": 1,
+    "default_generation_settings": {
+      "params": {
+        "seed": 4294967295,
+        "temperature": 0.699999988079071,
+        "dynatemp_range": 0.0,
+        "dynatemp_exponent": 1.0,
+        "top_k": 20,
+        "top_p": 0.800000011920929,
+        "min_p": 0.0,
+        "top_n_sigma": -1.0,
+        "xtc_probability": 0.0,
+        "xtc_threshold": 0.10000000149011612,
+        "typical_p": 1.0,
+        "repeat_last_n": 64,
+        "repeat_penalty": 1.0,
+        "presence_penalty": 1.5,
+        "frequency_penalty": 0.0,
+        "dry_multiplier": 0.0,
+        "dry_base": 1.75,
+        "dry_allowed_length": 2,
+        "dry_penalty_last_n": 64,
+        "mirostat": 0,
+        "mirostat_tau": 5.0,
+        "mirostat_eta": 0.10000000149011612,
+        "adaptive_target": -1.0,
+        "adaptive_decay": 0.8999999761581421,
+        "max_tokens": -1,
+        "n_predict": -1,
+        "n_keep": 0,
+        "n_discard": 0,
+        "ignore_eos": false,
+        "stream": false,
+        "n_probs": 0,
+        "min_keep": 0,
+        "chat_format": "Content-only",
+        "reasoning_format": "none",
+        "reasoning_in_content": false,
+        "generation_prompt": "",
+        "samplers": [
+          "penalties",
+          "dry",
+          "top_n_sigma",
+          "top_k",
+          "typ_p",
+          "top_p",
+          "min_p",
+          "xtc",
+          "temperature"
+        ],
+        "speculative.types": "none",
+        "timings_per_token": false,
+        "post_sampling_probs": false,
+        "backend_sampling": false,
+        "lora": []
+      },
+      "n_ctx": 32768
+    },
+    "modalities": {
+      "vision": true,
+      "video": true,
+      "audio": false
+    }
+  },
+  "fixture_sha256": "5dbbda71250bbc29d7508bfc57ab48662e2d80f30771e946de2ba7f94b9d39ed",
+  "complete": true
+}

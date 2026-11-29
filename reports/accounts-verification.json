@@ -1,0 +1,19 @@
+{
+  "checked_on": "2026-11-27",
+  "backend_tests": {"passed": 29, "scope": "mock model transports, real SQLite accounts/cookies/ownership", "additional_global_concurrency_check": "passed after extending the existing concurrency test"},
+  "frontend": {"production_build": "passed", "typescript": "passed", "math_tests_passed": 5},
+  "browser": {
+    "environment": "disposable data directory on 127.0.0.1:8011; mock model transports",
+    "administrator_login": "passed",
+    "administrator_account_management_view": "passed",
+    "logout_returns_to_login": "passed",
+    "member_first_login_password_change_gate": "passed; form observed, credentials not changed through the browser",
+    "live_platform_login_page": "verified on 127.0.0.1:8010",
+    "screenshots": ["accounts-admin-preview.png", "accounts-login-preview.png"]
+  },
+  "migration": "See accounts-migration.json; 4 conversations and 26 messages preserved, original body digest unchanged, online backup created",
+  "integration": "scripts/check-cloud.py passed with authenticated disposable administrator, real local model and mock cloud service",
+  "real_paid_cloud_requests": 0,
+  "deployment": "Local platform restarted with authentication; public server still contains host runtime only",
+  "remaining": ["Application image transfer and cloud deployment", "Caddy/HTTPS", "Restricted local inference tunnel", "Domain and filing", "Backup strategy review"]
+}

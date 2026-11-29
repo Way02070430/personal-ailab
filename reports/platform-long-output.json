@@ -1,0 +1,16 @@
+{
+  "checked_at": "2026-11-27T12:42:12.212726+00:00",
+  "requested_output_tokens": 12288,
+  "status": "completed",
+  "metrics": {
+    "elapsed_ms": 216283.90318200036,
+    "first_token_ms": 195.28382299995428,
+    "tokens_per_second": 56.86176279785456,
+    "output_tokens": 12288,
+    "input_tokens": 294
+  },
+  "error": null,
+  "persisted_matches": true,
+  "elapsed_seconds": 215.3172097000006,
+  "passed": true
+}

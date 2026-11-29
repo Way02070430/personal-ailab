@@ -1,0 +1,149 @@
+{
+  "verified_at_utc": "2026-11-27T10:57:28.545157+00:00",
+  "source": {
+    "repository": "https://github.com/ggml-org/llama.cpp.git",
+    "commit": "2a8bf0f593472159d8805e9c2a6efb482634db05",
+    "cuda_architectures": "120a",
+    "build_type": "Release",
+    "targets": [
+      "llama-app",
+      "llama-cli",
+      "llama-server",
+      "llama-bench"
+    ]
+  },
+  "build_directory": "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release",
+  "platform": "Linux-6.18.40.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "configuration": {
+    "CMAKE_BUILD_TYPE": "Release",
+    "CMAKE_CUDA_ARCHITECTURES": "120a",
+    "CMAKE_CUDA_COMPILER": "/usr/local/cuda/bin/nvcc",
+    "CMAKE_CXX_COMPILER": "/usr/bin/c++",
+    "CMAKE_C_COMPILER": "/usr/bin/cc",
+    "GGML_CUDA": "ON",
+    "GGML_NATIVE": "ON",
+    "LLAMA_BUILD_UI": "OFF",
+    "LLAMA_OPENSSL": "ON",
+    "LLAMA_USE_PREBUILT_UI": "ON"
+  },
+  "binaries": {
+    "llama": {
+      "path": "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama",
+      "sha256": "87709645c4bb46c7025d4734cc0ac049f9485da300b0ca9bdbdd79fcff569884"
+    },
+    "llama-cli": {
+      "path": "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama-cli",
+      "sha256": "88ae52b7357f5be1689be8e7576fdd394e77affd2685c21b7f09efd360d6cb12"
+    },
+    "llama-server": {
+      "path": "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama-server",
+      "sha256": "04018654ff493b7885253ba2349b29bb33adc8dafb279085a4e23c248894b77d"
+    },
+    "llama-bench": {
+      "path": "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama-bench",
+      "sha256": "251dd652dd59f2164f8775330850ad21d54dfe73355576d591b1f589ab958168"
+    }
+  },
+  "checks": [
+    {
+      "name": "unified-version",
+      "command": [
+        "bash",
+        "/mnt/d/code/personal-qwen/scripts/llama.sh",
+        "--version"
+      ],
+      "exit_code": 0,
+      "output": "version: 1.1.0-dev (build 1, commit 2a8bf0f)\nbuilt with GNU 13.3.0 for Linux x86_64"
+    },
+    {
+      "name": "unified-help",
+      "command": [
+        "bash",
+        "/mnt/d/code/personal-qwen/scripts/llama.sh",
+        "--help"
+      ],
+      "exit_code": 0,
+      "output": "Usage: /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama <command> [options]\n\nAvailable commands:\n  serve           HTTP API server\n  cli             Command-line interactive interface\n  download        Download a model\n  version         Show version\n  licenses        Show third-party licenses\n  help            Show available commands\n\nRun '/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama help all' to show additional commands.\nRun '/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama <command> --help' for command-specific usage."
+    },
+    {
+      "name": "unified-cli-devices",
+      "command": [
+        "bash",
+        "/mnt/d/code/personal-qwen/scripts/llama.sh",
+        "cli",
+        "--list-devices"
+      ],
+      "exit_code": 0,
+      "output": "Available devices:\n  CUDA0: NVIDIA GeForce RTX 5060 Ti (16283 MiB, 15158 MiB free)"
+    },
+    {
+      "name": "server-devices",
+      "command": [
+        "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama-server",
+        "--list-devices"
+      ],
+      "exit_code": 0,
+      "output": "Available devices:\n  CUDA0: NVIDIA GeForce RTX 5060 Ti (16283 MiB, 15158 MiB free)"
+    },
+    {
+      "name": "cli-version",
+      "command": [
+        "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama-cli",
+        "--version"
+      ],
+      "exit_code": 0,
+      "output": "version: 1.1.0-dev (build 1, commit 2a8bf0f)\nbuilt with GNU 13.3.0 for Linux x86_64"
+    },
+    {
+      "name": "bench-help",
+      "command": [
+        "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama-bench",
+        "--help"
+      ],
+      "exit_code": 0,
+      "output": "ggml_cuda_init: found 1 CUDA devices (Total VRAM: 16283 MiB):\n  Device 0: NVIDIA GeForce RTX 5060 Ti, compute capability 12.0, VMM: yes, VRAM: 16283 MiB\nusage: /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama-bench [options]\n\noptions:\n  -h, --help\n  --version                                   show version and build info\n  --numa <distribute|isolate|numactl>         numa mode (default: disabled)\n  -r, --repetitions <n>                       number of times to repeat each test (default: 5)\n  --prio <-1|0|1|2|3>                         process/thread priority (default: 0)\n  --delay <0...N> (seconds)                   delay between each test (default: 0)\n  -o, --output <csv|json|jsonl|md|sql>        output format printed to stdout (default: md)\n  -oe, --output-err <csv|json|jsonl|md|sql>   output format printed to stderr (default: none)\n  --list-devices                              list available devices and exit\n  -v, --verbose                               verbose output\n  --progress                                  print test progress indicators\n  --no-warmup                                 skip warmup runs before benchmarking\n  -fitt, --fit-target <MiB>                   fit model to device memory with this margin per device in MiB (default: off)\n  -fitc, --fit-ctx <n>                        minimum ctx size for --fit-target (default: 0)\n\ntest parameters:\n  -m, --model <filename>                            (default: models/7B/ggml-model-q4_0.gguf)\n  -hf, -hfr, --hf-repo <user>/<model>[:quant]       Hugging Face model repository; quant is optional, case-insensitive\n                                                    default to Q4_K_M, or falls back to the first file in the repo if Q4_K_M doesn't exist.\n                                                    example: ggml-org/GLM-4.7-Flash-GGUF:Q4_K_M\n                                                    (default: unused)\n  -hff, --hf-file <file>                            Hugging Face model file. If specified, it will override the quant in --hf-repo\n                                                    (default: unused)\n  -hft, --hf-token <token>                          Hugging Face access token\n                                                    (default: value from HF_TOKEN environment variable)\n  --offline                                         Offline mode: forces use of cache, prevents network access\n                                                    (default: disabled)\n  -p, --n-prompt <n>                                (default: 512)\n  -n, --n-gen <n>                                   (default: 128)\n  -pg <pp,tg>                                       (default: )\n  -d, --n-depth <n>                                 (default: 0)\n  -b, --batch-size <n>                              (default: 2048)\n  -ub, --ubatch-size <n>                            (default: 512)\n  -ctk, --cache-type-k <t>                          (default: f16)\n  -ctv, --cache-type-v <t>                          (default: f16)\n  -t, --threads <n>                                 (default: 8)\n  -C, --cpu-mask <hex,hex>                          (default: 0x0)\n  --cpu-strict <0|1>                                (default: 0)\n  --poll <0...100>                                  (default: 50)\n  -ngl, --n-gpu-layers <n>                          (default: -1)\n  -ncmoe, --n-cpu-moe <n>                           (default: 0)\n  -sm, --split-mode <none|layer|row|tensor>         (default: layer)\n  -mg, --main-gpu <i>                               (default: 0)\n  -nkvo, --no-kv-offload <0|1>                      (default: 0)\n  -fa, --flash-attn <on|off|auto>                   (default: auto)\n  -dev, --device <dev0/dev1/...>                    (default: auto)\n  -lm, --load-mode <auto|none|mmap|mlock|mmap+mlock|dio> (default: auto)\n  -lzm, --lazy-mode <on|auto|off>                   (default: auto)\n  -embd, --embeddings <0|1>                         (default: 0)\n  -ts, --tensor-split <ts0/ts1/..>                  (default: 0)\n  -ot --override-tensor <tensor name pattern>=<buffer type>;...\n                                                    (default: disabled)\n  -nopo, --no-op-offload <0|1>                      (default: 0)\n  --no-host <0|1>                                   (default: 0)\n  --repack <0|1>                                    (default: 1)\n\nMultiple values can be given for each parameter by separating them with ','\nor by specifying the parameter multiple times. Ranges can be given as\n'first-last' or 'first-last+step' or 'first-last*mult'."
+    },
+    {
+      "name": "llama-dependencies",
+      "command": [
+        "ldd",
+        "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama"
+      ],
+      "exit_code": 0,
+      "output": "linux-vdso.so.1 (0x000071010047b000)\n\tlibllama-cli-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-cli-impl.so (0x000071010042c000)\n\tlibllama-completion-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-completion-impl.so (0x0000710100410000)\n\tlibllama-bench-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-bench-impl.so (0x00007101003a9000)\n\tlibllama-batched-bench-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-batched-bench-impl.so (0x000071010039e000)\n\tlibllama-fit-params-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-fit-params-impl.so (0x0000710100391000)\n\tlibllama-quantize-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-quantize-impl.so (0x0000710100377000)\n\tlibllama-perplexity-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-perplexity-impl.so (0x0000710100353000)\n\tlibllama-server-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-server-impl.so (0x00007100ffc00000)\n\tlibllama-common.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-common.so.1 (0x00007100ff600000)\n\tlibllama.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama.so.1 (0x00007100ff000000)\n\tlibstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007100fec00000)\n\tlibgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x000071010031c000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007100fe800000)\n\tlibggml-base.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-base.so.1 (0x00007100ff525000)\n\tlibggml.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml.so.1 (0x000071010030d000)\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007100fef17000)\n\tlibmtmd.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libmtmd.so.1 (0x00007100fe400000)\n\tlibssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x00007100feb56000)\n\tlibcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x00007100fde00000)\n\t/lib64/ld-linux-x86-64.so.2 (0x000071010047d000)\n\tlibgomp.so.1 => /lib/x86_64-linux-gnu/libgomp.so.1 (0x00007101002b5000)\n\tlibggml-cpu.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-cpu.so.1 (0x00007100fdc2b000)\n\tlibggml-cuda.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-cuda.so.1 (0x00007100f8e00000)\n\tlibcudart.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12 (0x00007100f8a00000)\n\tlibcublas.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcublas.so.12 (0x00007100f1800000)\n\tlibcublasLt.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcublasLt.so.12 (0x00007100bf400000)\n\tlibcuda.so.1 => /usr/lib/wsl/lib/libcuda.so.1 (0x00007100ffbd1000)\n\tlibdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2 (0x00007101002ae000)\n\tlibpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0 (0x00007101002a9000)\n\tlibrt.so.1 => /lib/x86_64-linux-gnu/librt.so.1 (0x00007101002a2000)"
+    },
+    {
+      "name": "llama-cli-dependencies",
+      "command": [
+        "ldd",
+        "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama-cli"
+      ],
+      "exit_code": 0,
+      "output": "linux-vdso.so.1 (0x00007837eceaf000)\n\tlibllama-cli-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-cli-impl.so (0x00007837ecd62000)\n\tlibssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x00007837eccb1000)\n\tlibcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x00007837ec600000)\n\tlibstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007837ec200000)\n\tlibgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007837ecc83000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007837ebe00000)\n\t/lib64/ld-linux-x86-64.so.2 (0x00007837eceb1000)\n\tlibllama-server-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-server-impl.so (0x00007837eb600000)\n\tlibllama-common.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-common.so.1 (0x00007837eb000000)\n\tlibllama.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama.so.1 (0x00007837eaa00000)\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007837ecb98000)\n\tlibmtmd.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libmtmd.so.1 (0x00007837ea600000)\n\tlibggml.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml.so.1 (0x00007837ecb89000)\n\tlibggml-base.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-base.so.1 (0x00007837ec525000)\n\tlibggml-cpu.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-cpu.so.1 (0x00007837ec02b000)\n\tlibggml-cuda.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-cuda.so.1 (0x00007837e5800000)\n\tlibgomp.so.1 => /lib/x86_64-linux-gnu/libgomp.so.1 (0x00007837ecb31000)\n\tlibcudart.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12 (0x00007837e5400000)\n\tlibcublas.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcublas.so.12 (0x00007837de200000)\n\tlibcublasLt.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcublasLt.so.12 (0x00007837abe00000)\n\tlibcuda.so.1 => /usr/lib/wsl/lib/libcuda.so.1 (0x00007837ec4f6000)\n\tlibdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2 (0x00007837ecb2a000)\n\tlibpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0 (0x00007837ecb25000)\n\tlibrt.so.1 => /lib/x86_64-linux-gnu/librt.so.1 (0x00007837ecb20000)"
+    },
+    {
+      "name": "llama-server-dependencies",
+      "command": [
+        "ldd",
+        "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama-server"
+      ],
+      "exit_code": 0,
+      "output": "linux-vdso.so.1 (0x00007a09bcf90000)\n\tlibllama-server-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-server-impl.so (0x00007a09bc800000)\n\tlibstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007a09bc400000)\n\tlibgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007a09bcf4b000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007a09bc000000)\n\tlibllama-common.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-common.so.1 (0x00007a09bba00000)\n\tlibmtmd.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libmtmd.so.1 (0x00007a09bb600000)\n\tlibllama.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama.so.1 (0x00007a09bb000000)\n\tlibggml.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml.so.1 (0x00007a09bcf3c000)\n\tlibggml-base.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-base.so.1 (0x00007a09bc725000)\n\tlibssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x00007a09bc356000)\n\tlibcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x00007a09baa00000)\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007a09bc26d000)\n\t/lib64/ld-linux-x86-64.so.2 (0x00007a09bcf92000)\n\tlibggml-cpu.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-cpu.so.1 (0x00007a09ba82b000)\n\tlibggml-cuda.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-cuda.so.1 (0x00007a09b5a00000)\n\tlibgomp.so.1 => /lib/x86_64-linux-gnu/libgomp.so.1 (0x00007a09bcee2000)\n\tlibcudart.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12 (0x00007a09b5600000)\n\tlibcublas.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcublas.so.12 (0x00007a09ae400000)\n\tlibcublasLt.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcublasLt.so.12 (0x00007a097c000000)\n\tlibcuda.so.1 => /usr/lib/wsl/lib/libcuda.so.1 (0x00007a09bceb3000)\n\tlibdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2 (0x00007a09bceae000)\n\tlibpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0 (0x00007a09bcea7000)\n\tlibrt.so.1 => /lib/x86_64-linux-gnu/librt.so.1 (0x00007a09bcea2000)"
+    },
+    {
+      "name": "llama-bench-dependencies",
+      "command": [
+        "ldd",
+        "/home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/llama-bench"
+      ],
+      "exit_code": 0,
+      "output": "linux-vdso.so.1 (0x0000735fbe1b5000)\n\tlibllama-bench-impl.so => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-bench-impl.so (0x0000735fbe141000)\n\tlibstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x0000735fbde00000)\n\tlibgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x0000735fbe10c000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x0000735fbda00000)\n\tlibllama-common.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama-common.so.1 (0x0000735fbd400000)\n\tlibllama.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libllama.so.1 (0x0000735fbce00000)\n\tlibggml.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml.so.1 (0x0000735fbe0fd000)\n\tlibggml-base.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-base.so.1 (0x0000735fbdd25000)\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x0000735fbdc3c000)\n\t/lib64/ld-linux-x86-64.so.2 (0x0000735fbe1b7000)\n\tlibssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x0000735fbd356000)\n\tlibcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x0000735fbc800000)\n\tlibggml-cpu.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-cpu.so.1 (0x0000735fbc62b000)\n\tlibggml-cuda.so.1 => /home/pc/.cache/personal-qwen/llama.cpp/2a8bf0f593472159d8805e9c2a6efb482634db05/cuda-release/bin/libggml-cuda.so.1 (0x0000735fb7800000)\n\tlibgomp.so.1 => /lib/x86_64-linux-gnu/libgomp.so.1 (0x0000735fbe0a5000)\n\tlibcudart.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12 (0x0000735fb7400000)\n\tlibcublas.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcublas.so.12 (0x0000735fb0200000)\n\tlibcublasLt.so.12 => /usr/local/cuda/targets/x86_64-linux/lib/libcublasLt.so.12 (0x0000735f7de00000)\n\tlibcuda.so.1 => /usr/lib/wsl/lib/libcuda.so.1 (0x0000735fbd9d1000)\n\tlibdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2 (0x0000735fbe09e000)\n\tlibpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0 (0x0000735fbe097000)\n\tlibrt.so.1 => /lib/x86_64-linux-gnu/librt.so.1 (0x0000735fbe092000)"
+    }
+  ],
+  "model_inference_tested": false,
+  "prebuilt_ui": {
+    "requested_version": "latest",
+    "archive_sha256": "cfdb32e93b6c6f0e73076a05e23d38a2a6e902d03b531de53c1b47463259ca41",
+    "note": "The prebuilt UI is separately downloaded by upstream CMake; its assets are not pinned by the engine source commit."
+  }
+}

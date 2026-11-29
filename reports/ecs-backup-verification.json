@@ -1,0 +1,18 @@
+{
+  "snapshot": "/var/lib/personal-qwen/backups/snapshot-20261128T113044Z-ebd14cb6",
+  "verification": {
+    "restored_in_isolated_directory": true,
+    "file_hashes_verified": true,
+    "sqlite_integrity_verified": true,
+    "owners_and_images_verified": true,
+    "counts": {
+      "users": 1,
+      "conversations": 4,
+      "messages": 36,
+      "images": 1,
+      "sessions": 0
+    }
+  },
+  "scope": "same-host recovery check; not an off-host disaster recovery backup"
+}
+

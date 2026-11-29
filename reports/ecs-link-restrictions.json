@@ -1,0 +1,17 @@
+{
+  "model_no_shell": {
+    "exit_code": 255,
+    "denied": true,
+    "message": "channel 0: open failed: connect failed: open failed"
+  },
+  "model_no_other_listen_port": {
+    "exit_code": 255,
+    "denied": true,
+    "message": "Error: remote port forwarding failed for listen port 18081"
+  },
+  "viewer_no_backend_bypass": {
+    "exit_code": 255,
+    "denied": true,
+    "message": "channel 0: open failed: administratively prohibited: open failed\nstdio forwarding failed"
+  }
+}

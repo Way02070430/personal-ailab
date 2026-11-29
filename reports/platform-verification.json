@@ -1,0 +1,47 @@
+{
+  "checked_at_utc": "2026-11-27T12:46:51.0885152Z",
+  "frontend_build": "passed",
+  "backend_tests": 8,
+  "math_tests": 5,
+  "long_output": {
+    "checked_at": "2026-11-27T20:42:12.212726+08:00",
+    "requested_output_tokens": 12288,
+    "status": "completed",
+    "metrics": {
+      "elapsed_ms": 216283.90318200036,
+      "first_token_ms": 195.28382299995428,
+      "tokens_per_second": 56.86176279785456,
+      "output_tokens": 12288,
+      "input_tokens": 294
+    },
+    "error": null,
+    "persisted_matches": true,
+    "elapsed_seconds": 215.3172097000006,
+    "passed": true
+  },
+  "live_smoke": "reports/platform-smoke.json",
+  "browser_checks": [
+    "Four math delimiter formats rendered in actual response",
+    "Math conversation restored from history",
+    "Old browser output setting migrated to 12288",
+    "Model dialog reports 32768 context and enabled vision from runtime",
+    "Capability inquiry labeled as platform runtime explanation"
+  ],
+  "screenshots": [
+    "reports/platform-math-preview.png",
+    "reports/platform-vision-capability.png",
+    "reports/platform-settings-preview.png"
+  ],
+  "model_status": {
+    "online": true,
+    "name": "Qwen3.5-9B",
+    "model_id": "qwen3.5-9b",
+    "quantization": "Q4_K_M",
+    "context_size": 32768,
+    "image_input": true,
+    "mode": "标准模式",
+    "active_requests": 0,
+    "default_output_tokens": 12288,
+    "max_output_tokens": 16384
+  }
+}

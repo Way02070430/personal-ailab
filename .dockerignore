@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!backend/
+!backend/*.py
+!backend/requirements-runtime.lock.txt
+!configs/
+!configs/qwen3.5-9b.json
+!frontend/
+!frontend/dist/
+!frontend/dist/**
+!scripts/
+!scripts/manage-accounts.py
+!scripts/configure-cloud-key.py
+!.cache/
+!.cache/ecs-transfer/
+!.cache/ecs-transfer/wheelhouse/
+!.cache/ecs-transfer/wheelhouse/*.whl

@@ -1,0 +1,48 @@
+{
+  "checked_on": "2026-11-27",
+  "timezone": "Asia/Hong_Kong",
+  "access": "Existing Workbench CLI profile; credentials not copied into the project",
+  "host": {
+    "region": "cn-hangzhou",
+    "instance_type": "ecs.e-c1m1.large",
+    "os": "Ubuntu 24.04.5 LTS",
+    "architecture": "amd64",
+    "memory_available_after_install": "1.1 GiB",
+    "disk_available_after_install": "31 GiB",
+    "swap_total": "4.0 GiB"
+  },
+  "docker": {
+    "engine_version": "29.10.1",
+    "compose_version": "5.8.0",
+    "apt_repository": "https://mirrors.aliyun.com/docker-ce/linux/ubuntu",
+    "service_active": true,
+    "service_enabled": true,
+    "logging_driver": "local",
+    "log_options": {"max-size": "10m", "max-file": "3"},
+    "configuration_validation": "passed",
+    "build": "passed; FROM scratch + Ubuntu busybox-static, no registry pull",
+    "compose_config": "passed",
+    "compose_container_run": "passed; exit 0, personal-qwen-container-ok",
+    "test_container_and_network_cleanup": "passed; docker ps -a empty afterwards",
+    "retained_test_image": "personal-qwen-host-check:local"
+  },
+  "network": {
+    "docker_download_site": "Initial HEAD succeeded, subsequent GPG download reset; installed via Aliyun mirror",
+    "docker_hub": "registry-1.docker.io:443 connection timed out in the connectivity check",
+    "untrusted_registry_mirrors_added": false,
+    "new_application_listening_ports": [],
+    "application_published": false
+  },
+  "platform_audit": {
+    "authentication": "not implemented",
+    "conversation_ownership": "not implemented; current local SQLite history shared",
+    "cloud_configuration_admin_authorization": "not implemented",
+    "cloud_key_or_local_database_copied_to_ecs": false,
+    "paid_model_requests_in_this_step": 0
+  },
+  "evidence_on_ecs": [
+    "/opt/personal-qwen/setup/provision.log",
+    "/opt/personal-qwen/setup/docker-check.log"
+  ],
+  "next": "Implement login, conversation/image ownership, administrator permissions and generation limits before publishing the application"
+}

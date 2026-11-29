@@ -1,0 +1,10 @@
+# Enable only after domain/filing/HTTPS readiness is verified.
+services:
+  platform:
+    environment:
+      PERSONAL_QWEN_SECURE_COOKIES: "1"
+  caddy:
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set a filed domain before enabling public HTTPS}
+    volumes:
+      - ./Caddyfile.https:/etc/caddy/Caddyfile:ro

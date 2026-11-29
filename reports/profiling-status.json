@@ -1,0 +1,18 @@
+{
+  "checked_at": "2026-11-28T19:33:34.1305621+08:00",
+  "nsight_compute": {
+    "source": "logs/profiling/cuda-memory-ncu.log",
+    "status": "failed",
+    "error": "LibraryNotLoaded",
+    "version": "2025.1.1"
+  },
+  "nsight_systems": {
+    "report": "/home/pc/.cache/personal-qwen/labs/cuda-memory/access-profile.nsys-rep",
+    "status": "no_cuda_kernel_data",
+    "version": "2024.6.2"
+  },
+  "effective_kernel_profile_available": false,
+  "memory_experiment_timing": "CUDA events; reports/cuda-memory.json",
+  "production_model_restarted": false,
+  "driver_or_cuda_changed": false
+}

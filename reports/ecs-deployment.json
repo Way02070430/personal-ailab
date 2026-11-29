@@ -1,0 +1,24 @@
+{
+  "checked_at": "2026-11-27T23:16:38.0591242+08:00",
+  "domain": "wang-ailab.cn",
+  "user_confirmed_real_name_verified": true,
+  "domain_registration_processing": false,
+  "icp_status": "submitted_awaiting_review_user_confirmed",
+  "dns_status": "NS_present_A_absent",
+  "resolvers": [
+    "dns.google"
+  ],
+  "public_profile_active": false,
+  "https_compose_validation": "passed_with_domain",
+  "missing_domain_guard": "rejected_as_expected",
+  "private_entry": "http://127.0.0.1:8012/",
+  "migration_archives_removed": [
+    "WSL private cache",
+    "ECS setup/private"
+  ],
+  "backend_tests_passed": 30,
+  "frontend_math_tests_passed": 5,
+  "frontend_build": "passed",
+  "smoke_report": "reports/ecs-platform-smoke.json",
+  "paid_cloud_generations_this_deployment": 0
+}

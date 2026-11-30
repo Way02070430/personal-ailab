@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import App from '../src/App.vue'
+import type { User } from '../src/api'
+
+const adminUser: User = {
+  id: 'u1',
+  username: 'admin',
+  role: 'admin',
+  disabled: false,
+  must_change_password: false,
+}
+
+function mockInitialFetches() {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input)
+    if (url.endsWith('/api/conversations')) {
+      return new Response(
+        JSON.stringify([
+          { id: 'c1', provider: 'local', title: '测试会话', created_at: '2026-11-30T00:00:00Z', updated_at: '2026-11-30T00:00:00Z' },
+        ]),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/status')) {
+      return new Response(
+        JSON.stringify({
+          provider: 'local',
+          ready: true,
+          online: true,
+          name: 'Qwen3.5-9B',
+          model_id: 'qwen3.5-9b',
+          quantization: 'Q4_K_M',
+          context_size: 32768,
+          image_input: true,
+          mode: '标准模式',
+          active_requests: 0,
+          default_output_tokens: 12288,
+          max_output_tokens: 16384,
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.endsWith('/api/cloud')) {
+      return new Response(
+        JSON.stringify({
+          base_url: '',
+          model_id: '',
+          name: '云端模型',
+          context_size: 32768,
+          default_output_tokens: 4096,
+          max_output_tokens: 16384,
+          image_input: false,
+          include_usage: true,
+          thinking_mode: 'default',
+        }),
+        { status: 200 },
+      )
+    }
+    return new Response(JSON.stringify([]), { status: 200 })
+  })
+}
+
+beforeEach(() => {
+  localStorage.clear()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('App.vue', () => {
+  test('fetches conversations and model status on mount and renders children', async () => {
+    const fetchMock = mockInitialFetches()
+    const wrapper = mount(App, { props: { user: adminUser } })
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('测试会话')
+    expect(wrapper.text()).toContain('本地模型已就绪')
+    wrapper.unmount()
+  })
+
+  test('closes open modal when Escape key is pressed', async () => {
+    mockInitialFetches()
+    const wrapper = mount(App, { props: { user: adminUser } })
+    await flushPromises()
+
+    await wrapper.find('.sidebar-model').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  test('forwards password and logout actions and fills starter prompt', async () => {
+    mockInitialFetches()
+    const wrapper = mount(App, { props: { user: adminUser } })
+    await flushPromises()
+
+    await wrapper.find('.starter-card').trigger('click')
+    const textarea = wrapper.find('textarea').element as HTMLTextAreaElement
+    expect(textarea.value).toContain('解释下面这段代码')
+
+    const buttons = wrapper.findAll('.account-controls button')
+    await buttons[1].trigger('click')
+    await buttons[2].trigger('click')
+    expect(wrapper.emitted('password')).toHaveLength(1)
+    expect(wrapper.emitted('logout')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})

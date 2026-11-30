@@ -8,7 +8,10 @@ from pathlib import Path
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 import httpx
 import uvicorn
 from backend.app import create_app
@@ -24,11 +27,14 @@ def mock(request):
         return httpx.Response(200, json={"data": [{"id": "preview-model"}]})
     if request.url.path == "/props":
         return httpx.Response(200, json={"modalities": {"vision": True}, "default_generation_settings": {"n_ctx": 32768}})
-    content = {"choices": [{"delta": {"content": "这是隔离测试的模拟回答。公式：$E=mc^2$。"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 12, "completion_tokens": 10}}
+    content = {
+        "choices": [{"delta": {"content": "这是隔离测试的模拟回答。公式：$E=mc^2$。"}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 10},
+    }
     return httpx.Response(200, text="data: " + json.dumps(content, ensure_ascii=False) + "\n\ndata: [DONE]\n\n")
 
 
-if __name__ == "__main__":
+def main() -> None:
     with tempfile.TemporaryDirectory(prefix="qwen-accounts-preview-") as directory:
         data = Path(directory)
         auth = AuthStore(data / "auth.sqlite3")
@@ -39,3 +45,7 @@ if __name__ == "__main__":
         registry.set_key("dummy-ui-test-key")
         app = create_app(Settings(data, "http://mock", "preview-model"), httpx.MockTransport(mock), httpx.MockTransport(mock))
         uvicorn.run(app, host="127.0.0.1", port=8011)
+
+
+if __name__ == "__main__":
+    main()

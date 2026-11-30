@@ -6,13 +6,27 @@
 
 已加入通用 Chat Completions 云端接入，并配置 DeepSeek Flash。本地／云端分别保存会话和输出预算，云端默认 2,048 tokens，关闭思考模式；密钥仅保存在后端。使用方式与边界见 [云端模型说明](docs/cloud-models.md)。
 
-本机入口：<http://127.0.0.1:8010>。项目总体进度与交接见 [项目进度](PROGRESS.md)，新环境迁移与源码外资产清单见 [迁移清单](docs/migration-checklist.md)；启动、构建、数据位置与限制见 [平台说明](docs/platform.md)，模型文件和参数见 [模型部署](docs/qwen3.5-9b.md)，引擎编译见 [本地推理引擎](docs/local-runtime.md)。
+本机入口：<http://127.0.0.1:8010>（服务需按需手动启动，不默认常驻）。项目总体进度与交接见 [项目进度](PROGRESS.md)，新环境迁移与源码外资产清单见 [迁移清单](docs/migration-checklist.md)；启动、构建、数据位置与限制见 [平台说明](docs/platform.md)，模型文件和参数见 [模型部署](docs/qwen3.5-9b.md)，引擎编译见 [本地推理引擎](docs/local-runtime.md)。
 
 ```text
 浏览器 Vue → FastAPI :8010 → llama.cpp :8080 → RTX 5060 Ti
                   ↕
              SQLite / 图片
 ```
+
+## 工程规范与当前重构进度（SDD + TDD）
+
+项目已接入项目级 SDD + TDD 工程规范与代码质量约束：
+
+- **项目规则**：[GEMINI.md](GEMINI.md)、[SDD+TDD 工作流](.agents/rules/sdd-tdd-workflow.md)、[代码质量约束](.agents/rules/code-quality.md)
+- **SDD 规格文档**：[01 需求规格](docs/01-requirements.md)、[02 架构设计](docs/02-architecture.md)、[03 交付路线](docs/03-roadmap.md)
+
+当前全仓整理进度（共 50 项原子任务：已完成 6 项，待做 44 项）：
+
+1. **已完成 — Phase 1 后端重构（T01–T06）**：`backend/` 已在保持既有 HTTP API、SQLite 表结构与 `Dockerfile` 扁平拷贝兼容的前提下拆分为 `app.py`、`routes.py`、`generation.py`、`runtime.py`、`media.py`、`auth.py`、`auth_store.py`、`auth_middleware.py`、`store.py`、`providers.py`、`settings.py`；消除本地探测静默吞异常，全后端满足单函数 ≤ 50 行与零空 `except: pass` 自动化门禁（WSL venv `pytest backend/tests -q` 最新复验 51 项通过）。
+2. **待执行 — Phase 2 前端结构重构（T07–T14）**：尚未改动前端源码；计划引入 Vitest 测试体系、强类型 `api.ts`、拆分 `App.vue` 与无损格式化 `style.css` / `auth.css`。
+3. **待审批/待执行 — Phase 2B 前端视觉美化与体验增强（T14a–T14z）**：已完成 FR-7 需求与架构设计（AI Lab 品牌更名、设计令牌、深色模式、移动端适配、代码高亮与一键复制、粘贴/拖拽图片、统一弹窗与快捷键），路线图待最终确认并在 Phase 2 完成后依次执行。
+4. **待执行 — Phase 3 运维脚本整理（T15–T22）与 Phase 4 CUDA 实验整理及终验（T23–T24）**：抽取共享进程停止辅助、拆分超长脚本与 `labs/cuda-memory/access.cu` 主函数，并完成全仓门禁复验。
 
 ## 后续阶段
 

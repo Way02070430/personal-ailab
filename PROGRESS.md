@@ -1,6 +1,6 @@
 # Personal Qwen 项目进度与交接
 
-更新：2026-11-29（Asia/Hong_Kong）。依据当前源码、锁文件、验收报告及本次复验；历史测试结果不代表服务此刻正在运行。本文不包含密码、API Key 或 SSH 私钥内容。
+更新：2026-11-30（Asia/Hong_Kong）。依据当前源码、锁文件、验收报告及本次复验；历史测试结果不代表服务此刻正在运行。本文不包含密码、API Key 或 SSH 私钥内容。
 
 ## 1. 项目目标与当前技术栈
 
@@ -16,16 +16,17 @@
 
 | 目录/文件 | 实际用途 |
 | --- | --- |
-| `backend/app.py`、`auth.py`、`store.py`、`providers.py`、`settings.py` | FastAPI、流式聊天、账号隔离、SQLite、兼容云端连接、环境配置 |
-| `frontend/src/`、`frontend/package-lock.json` | Vue 3 + TypeScript + Vite；Markdown/KaTeX 渲染，账号及模型设置界面 |
+| `GEMINI.md`、`.agents/rules/`、`docs/01~03-*.md` | 项目级 SDD+TDD 工程规则、代码质量约束、需求/架构/路线规格文档 |
+| `backend/`（11 个扁平模块） | FastAPI 工厂、业务路由、流式生成、运行探测、媒体/提示词、账号/中间件/存储、云端与配置 |
+| `frontend/src/`、`frontend/vitest.config.ts` | Vue 3 + TypeScript + Vite（AI Lab 界面）；设计令牌、深色模式、代码高亮、Vitest+jsdom 单测 |
 | `configs/qwen3.5-9b.json`、`llama-cpp.lock.json` | 模型版本、SHA256、推理参数、引擎 commit 和 CUDA 架构 |
 | `models/qwen3.5-9b/`、`third_party/llama.cpp/` | GGUF 权重/视觉投影器；独立的上游 C++/CUDA 源码仓库 |
 | `Dockerfile`、`deploy/` | ECS 应用镜像、Compose、Caddy 私有 HTTP 和待启用 HTTPS 配置 |
-| `scripts/` | 编译、下载校验、启动/停止、隧道、账号/密钥维护、备份、验收和基准 |
-| `labs/cuda-memory/` | 独立 CUDA 合并访存实验；尚未接入推理引擎 |
-| `reports/`、`docs/`、`logs/` | 带日期的验收/性能证据、运行说明、运行日志 |
+| `scripts/` | 编译、下载校验、共享进程控制、启停、隧道、账号/密钥维护、备份、验收和基准 |
+| `labs/cuda-memory/` | 独立 CUDA 合并访存实验（已模块化重构）；尚未接入推理引擎 |
+| `reports/`、`docs/`、`logs/` | 带日期的验收/性能证据、既有专题运行说明、运行日志 |
 
-**Git 实况：**根目录 `D:\code\personal-qwen` 已初始化项目级 Git 仓库（`main` 分支），完成 `.gitignore` / `.gitattributes` 审查与清理（移除误留的 `docs/debug.log`），尚未配置或推送到远程 GitHub 仓库。`third_party/llama.cpp` 仍为被 `.gitignore` 排除的独立上游 Git 仓库，HEAD 为 `2a8bf0f593472159d8805e9c2a6efb482634db05`、detached HEAD，状态干净且与锁文件一致。
+**Git 实况：**根目录 `D:\code\personal-qwen`（`main` 分支）已关联并推送至 GitHub 远端 `origin`（`https://github.com/Way02070430/personal-ailab.git`），完成全仓 SDD + TDD 规范化与 50/50 项原子重构任务。另存在已 fast-forward 合并进 `main` 的临时 worktree `refactor_frontend_ui`（工作区干净，可按需清理）。`third_party/llama.cpp` 仍为被 `.gitignore` 排除的独立上游 Git 仓库，HEAD 为 `2a8bf0f593472159d8805e9c2a6efb482634db05`、detached HEAD，状态干净且与锁文件一致。
 
 ## 2. 已完成并验证的功能
 
@@ -61,8 +62,16 @@
 - 原有数据已迁移到 ECS，之后本地与 ECS 的账号、历史、配置各自独立，不自动同步。云端真实文字、图片、停止及持久化历史验收通过，见 `reports/ecs-platform-smoke.json`。
 - 在线备份脚本 `scripts/backup-platform.py` 已上传 ECS `/opt/personal-qwen/setup/`，通过文件哈希、SQLite 完整性、归属/附件检查和隔离恢复；2026-11-28 快照含 1 个账号、4 段会话、36 条消息、1 张图片。副本移除登录会话，不影响生产登录；证据 `reports/ecs-backup-verification.json`。这不是异机灾备。
 - 基线脚本 `scripts/benchmark-inference.py`：固定输入 256/2048/8192 tokens、输出 128、单并发、预热、各三轮；历史中位生成速度约 58～61 tokens/s，首段文字约 118/646/2477 ms。重复相同 2K 前缀时约 634 → 49 ms，属于已有缓存命中效果。见 `reports/inference-baseline.json`、`prefix-cache-experiment.json`。
-- CUDA 实验 `labs/cuda-memory/access.cu`、`scripts/run-cuda-memory.sh` 已编译运行并验证所有输出；相邻/跨步访问有效带宽约 370.7/12.9 GB/s。这是独立实验，不是模型加速成果。
-- **2026-11-29 本次复验：后端 `pytest` 33 项通过；前端 `npm test` 5 项通过；`npm run build` 类型检查与生产构建通过。**本次未重新执行模型生成、付费 API、长输出或 CUDA 压测。
+- CUDA 实验 `labs/cuda-memory/access.cu`、`scripts/run-cuda-memory.sh` 历史已编译运行并验证所有输出（相邻/跨步有效带宽约 370.7/12.9 GB/s，独立实验而非模型加速成果）。2026-11-30 将 `access.cu` 主函数拆解为单职责函数（均 ≤ 50 行）并经 WSL `nvcc -O3 -std=c++17 -arch=sm_120a -lineinfo` 零错误零告警编译复验。
+- **2026-11-30 SDD + TDD 全仓代码整理与 AI Lab 前端改版（50/50 项任务全部完成）**：
+  - 落地项目规则（`GEMINI.md`、`.agents/rules/`）与规格文档（`docs/01~03-*.md`），完整保留既有专题文档与历史报告。
+  - **后端（T01–T06）**：拆分为 11 个扁平模块（保持 API、SQLite 与 `Dockerfile` 扁平拷贝兼容），消除本地探测空 `except: pass` 并以单测锁死 AST 质量门禁。
+  - **前端（T07–T14 & T14a–T14z）**：建立 `vitest@5.1.2` + `jsdom@31.0.1` + `@vue/test-utils@2.6.0` 测试体系；强类型化 `api.ts`、拆分 `useModelStatus` / `useChatSession` 与 `ChatSidebar` / `ChatMessageList` / `ChatComposer`；完成 **AI Lab** 品牌更名（保留 `Qwen3.5-9B` 模型名）、8 层设计令牌 CSS、三态深色模式（`ai-lab-theme`）、移动端抽屉与安全区适配、`highlight.js@11.12.0` 核心 16 语言代码高亮与一键复制、粘贴/拖拽图片、统一 `ModalShell` 弹窗、全局快捷键，以及 CSS Grid 视口滚动与底部输入框锁定修复。
+  - **脚本（T15–T22）**：抽离 `scripts/process_control.py` 复用进程停止逻辑，拆分 `backup-platform.py` 与 `benchmark-inference.py` 超长函数，为全部顶层脚本补齐 `__main__` 守卫并通过全量脚本导入/函数长度/严格模式单测。
+- **2026-11-30 本次实测复验**：
+  - 后端 + 脚本（WSL venv `pytest backend/tests -q`）：**60 passed**（原有 33 + 后端单测/AST 18 + 脚本单测/门禁 9）。
+  - 前端（`npm test && npm run build`）：**18 文件 / 53 passed**；`vue-tsc --noEmit && vite build` 退出码 0（JS gzip `183.84 kB`，较 T14 基线 `153.67 kB` 增量 `+30.17 kB ≤ 60 kB`；CSS gzip `14.96 kB`）。
+  - 本机端到端试用：会话内拉起本机 `:8010` 平台与 `:8080` `Qwen3.5-9B`（`/health` `ok`、`vision=True`、`n_ctx=32768`），实测页面加载、长输出滚动与底部输入正常。本次未重新执行 ECS 远程复验、长输出 12K 压测或付费云端聊天；ECS 容器当前仍运行重构前镜像，未自动更新。
 
 ## 3. 环境与启动方式
 
@@ -160,13 +169,14 @@ npm run build
 - **迁移不可只带源码：**模型、venv、引擎二进制、SQLite、密钥、隧道配置和离线 wheelhouse 分散在源码外/忽略目录，须按 `docs/migration-checklist.md` 独立迁移或重建；当前尚未在全新机器上完整演练迁移。本地与 ECS 的账号、对话、配置不自动同步，不能用旧初始迁移包覆盖当前云端数据。
 - **备份仍有限：**仅手工同机快照/隔离恢复，尚无定时任务、保留策略、异机副本或正式生产整库回滚验收；在线双库与附件不是跨文件原子快照，附件并发删除会使备份失败，需要重试。已领取云备份的免费范围/超额规则仍待核对。
 - **产品与评测边界：**无 RAG、文档上传检索、自动搜索、工具调用、多服务自动路由；只支持一个可配置云端连接。上下文溢出要求新建会话，未自动裁剪/摘要；没有公开注册、邮件找回或专用管理员恢复界面。真实多用户负载、长历史/图片性能、质量评测与费用预算未完成。
-- **测试依赖提示：**本次 33 项后端测试通过，但有 Starlette 对 httpx TestClient 的弃用警告；暂未升级/迁移该依赖。不能把测试通过等同于新机器端到端推理已验证。
-- **历史报告口径说明：**`README.md`、`docs/qwen3.5-9b.md` 与 `docs/ecs-deployment.md` 已同步为当前状态（并移除文档中的裸公网 IP）；早期带日期报告（如 2026-11-27 记录的 30 项后端测试）保留为历史证据，当前真实状态以本文、代码和最新复验为准。
+- **测试依赖提示：**本次 60 项后端与脚本测试通过，但仍存在 Starlette 对 httpx `TestClient` 的历史弃用警告；暂未升级/迁移该依赖。不能把单测通过等同于新机器或 ECS 端到端推理已复验。
+- **ECS 镜像尚未同步新版前端/后端：**2026-11-30 的后端模块化与 AI Lab 前端改版目前仅在本机验证并推送至 GitHub，尚未重新打包上传并重建 ECS 容器（更新时须保持 ECS 持久数据目录 `/var/lib/personal-qwen` 不被覆盖）。
+- **历史报告口径说明：**`README.md`、`GEMINI.md`、`docs/01~03-*.md`、`docs/qwen3.5-9b.md` 与 `docs/ecs-deployment.md` 已同步为当前状态（并移除文档中的裸公网 IP）；早期带日期报告（如 2026-11-27 记录的 30 项后端测试）保留为历史证据，当前真实状态以本文、代码和最新复验为准。
 
 ## 5. 下一步具体任务（按优先级）
 
-1. **P0（本机基线已完成，待新环境复验）：建立可迁移的开发基线。**已完成 `.gitignore` / `.gitattributes` 审查、移除杂散日志、同步更新 `README.md` / `docs/qwen3.5-9b.md` / `docs/ecs-deployment.md`、整理独立迁移清单 `docs/migration-checklist.md`，并初始化项目级 Git 仓库形成首次提交（未推送远程）。后续如需迁移到新机器，按 `docs/migration-checklist.md` 与本文第 3 节执行复验。
+1. **P0（已完成并推送远端）：SDD + TDD 规范基线、全仓代码整理与 AI Lab 前端改版。**已完成项目规则（`GEMINI.md` / `.agents/rules/`）、三份 SDD 规格文档、50/50 项原子任务重构及全量门禁复验（后端 60 passed / 前端 53 passed / `nvcc` 编译通过）并同步至 GitHub。可选收尾：按需清理已合并的临时 worktree `refactor_frontend_ui`，以及按需打包更新杭州 ECS 镜像。
 2. **P1：完成公网接入（依赖备案通过）。**确认备案结果后，处理 DNS/安全组，启用 `deploy/compose.https.yaml` 与 `Caddyfile.https`，设置 `SITE_DOMAIN` 和安全 Cookie；在前端增加备案号展示，再用 `scripts/check-ecs-platform.py` 验证登录、图片、流式停止及持久化。当前不要把配置文件存在写成 HTTPS 已上线。
 3. **P1：取得有效 profiling 数据。**围绕 `reports/profiling-status.json`、`labs/cuda-memory/` 排查 WSL/驱动/分析工具兼容性；先用小实验验证 CUDA trace/counter 可用，再在维护窗口测引擎。拿到算子耗时后，再读/改 `ggml-cuda.cu`、`mmvq.cu` 或 `mmq.cu` 对应路径，并保留基准与正确性对照。
 4. **P2：补真实使用场景评测。**扩展 `scripts/benchmark-inference.py` 或新增场景脚本，覆盖连续追问、会话切换、缓存失效、长输出和两个用户；分别记录排队、首段文字、生成速度、显存、成功率及质量。保留当前报告作基线，不把独立 CUDA 实验或缓存命中倍率当成整体收益。
-5. **P2：完善可恢复运维。**基于 `scripts/backup-platform.py`、`docs/ecs-deployment.md` 增加定时/保留策略和经核对成本的异机备份，演练完整恢复；检查云备份权益范围。另安排锁定测试依赖的弃用告警处理，升级后复验认证、SSE 和取消行为。
+5. **P2：完善可恢复运维与后续功能迭代。**基于 `scripts/backup-platform.py`、`docs/ecs-deployment.md` 增加定时/保留策略和经核对成本的异机备份，演练完整恢复；检查云备份权益范围；安排处理 `TestClient` 弃用告警。后续新功能（如“重新生成回答 / 编辑已发送消息”或重启 RAG）均按 SDD+TDD 流程单独立项推进。

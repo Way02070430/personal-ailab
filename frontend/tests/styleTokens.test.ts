@@ -64,4 +64,13 @@ describe('design tokens and CSS hygiene (AC-4, AC-9)', () => {
     const tokens = fs.readFileSync(path.join(STYLES_DIR, 'tokens.css'), 'utf-8')
     expect(tokens).not.toMatch(/--accent:|--text:|--muted:|--line:/)
   })
+
+  test('layout.css constrains grid height so chat-scroll scrolls and composer stays pinned', () => {
+    const layout = fs.readFileSync(path.join(STYLES_DIR, 'layout.css'), 'utf-8')
+    const workspaceBlock = layout.match(/\.workspace\s*\{[^}]*\}/)?.[0] || ''
+    const mainPanelBlock = layout.match(/\.main-panel\s*\{[^}]*\}/)?.[0] || ''
+    expect(workspaceBlock).toContain('grid-template-rows: minmax(0, 1fr)')
+    expect(mainPanelBlock).toContain('min-height: 0')
+    expect(mainPanelBlock).toContain('overflow: hidden')
+  })
 })

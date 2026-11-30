@@ -21,12 +21,13 @@
 - **项目规则**：[GEMINI.md](GEMINI.md)、[SDD+TDD 工作流](.agents/rules/sdd-tdd-workflow.md)、[代码质量约束](.agents/rules/code-quality.md)
 - **SDD 规格文档**：[01 需求规格](docs/01-requirements.md)、[02 架构设计](docs/02-architecture.md)、[03 交付路线](docs/03-roadmap.md)
 
-当前全仓整理进度（共 50 项原子任务：已完成 6 项，待做 44 项）：
+当前全仓整理进度（共 50 项原子任务：**50 / 50 全部完成**）：
 
-1. **已完成 — Phase 1 后端重构（T01–T06）**：`backend/` 已在保持既有 HTTP API、SQLite 表结构与 `Dockerfile` 扁平拷贝兼容的前提下拆分为 `app.py`、`routes.py`、`generation.py`、`runtime.py`、`media.py`、`auth.py`、`auth_store.py`、`auth_middleware.py`、`store.py`、`providers.py`、`settings.py`；消除本地探测静默吞异常，全后端满足单函数 ≤ 50 行与零空 `except: pass` 自动化门禁（WSL venv `pytest backend/tests -q` 最新复验 51 项通过）。
-2. **待执行 — Phase 2 前端结构重构（T07–T14）**：尚未改动前端源码；计划引入 Vitest 测试体系、强类型 `api.ts`、拆分 `App.vue` 与无损格式化 `style.css` / `auth.css`。
-3. **待审批/待执行 — Phase 2B 前端视觉美化与体验增强（T14a–T14z）**：已完成 FR-7 需求与架构设计（AI Lab 品牌更名、设计令牌、深色模式、移动端适配、代码高亮与一键复制、粘贴/拖拽图片、统一弹窗与快捷键），路线图待最终确认并在 Phase 2 完成后依次执行。
-4. **待执行 — Phase 3 运维脚本整理（T15–T22）与 Phase 4 CUDA 实验整理及终验（T23–T24）**：抽取共享进程停止辅助、拆分超长脚本与 `labs/cuda-memory/access.cu` 主函数，并完成全仓门禁复验。
+1. **已完成 — Phase 1 后端重构（T01–T06）**：`backend/` 已拆分为扁平模块化结构（`app.py`、`routes.py`、`generation.py`、`runtime.py`、`media.py`、`auth.py`、`auth_store.py`、`auth_middleware.py`、`store.py`、`providers.py`、`settings.py`），兼容既有 HTTP API、SQLite 表结构与 `Dockerfile` 扁平拷贝，消除静默吞异常并建立后端 AST 质量门禁。
+2. **已完成 — Phase 2 前端结构重构（T07–T14）**：建立 Vitest + `jsdom` 测试体系，重构强类型 `api.ts`，拆分 `useModelStatus` / `useChatSession` 与 `ChatSidebar` / `ChatMessageList` / `ChatComposer`，精简 `App.vue` 并无损格式化样式表。
+3. **已完成 — Phase 2B 前端视觉美化与体验增强（T14a–T14z，FR-7）**：品牌更名为 **AI Lab**（保留 `Qwen3.5-9B` 模型名），完成 8 层设计令牌 CSS 与深色模式（`ai-lab-theme`）、移动端抽屉与安全区适配、`highlight.js` 核心按需代码高亮与一键复制、剪贴板粘贴/拖拽图片、统一 `ModalShell` 弹窗与全局键盘快捷键，并修复 CSS Grid 滚动与输入框锁定问题。
+4. **已完成 — Phase 3 运维脚本整理（T15–T22）与 Phase 4 CUDA 实验整理及终验（T23–T24）**：抽取 `scripts/process_control.py` 复用进程停止逻辑，拆分 `backup-platform.py`、`benchmark-inference.py` 与 `labs/cuda-memory/access.cu` 主函数，全量脚本补齐 `__main__` 守卫与自动化门禁测试。
+5. **最新全仓复验（2026-11-30）**：WSL `pytest backend/tests -q` **60 passed**；前端 `npm test` **18 文件 / 53 passed**，`npm run build` 退出码 0（JS gzip `183.84 kB`，较 T14 基线 `153.67 kB` 增量 `+30.17 kB ≤ 60 kB`）；CUDA `access.cu` 通过 WSL `nvcc` 编译校验；全仓代码满足单函数 ≤ 50 行、零空 `except: pass` / 空 `catch`。
 
 ## 后续阶段
 

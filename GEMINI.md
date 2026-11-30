@@ -65,3 +65,6 @@
 - 后端运行时依赖受 ECS 离线 wheelhouse（`.cache/ecs-transfer/wheelhouse/`）约束，新增任何后端运行时依赖前必须评估离线构建影响并经用户同意。
 - `backend/tests` 存在 Starlette 对 httpx `TestClient` 的历史弃用告警，处理依赖升级前勿随意篡改现有测试断言。
 - 本地引擎运行能力（如视觉支持与上下文窗口）必须以运行时 `/props` 为准，而非仅依赖模型自述。
+- `Dockerfile` 使用 `COPY backend/*.py /app/backend/`（仅扁平拷贝，不递归子目录），且仅拷贝 `scripts/manage-accounts.py` 与 `scripts/configure-cloud-key.py` 至容器 `/app/scripts/`；新增后端模块必须保持在 `backend/*.py` 扁平层级，且上述两个脚本不得依赖 `scripts/` 内其他自定义模块。
+- 前端测试环境锁定 `jsdom`（禁止切换回 `happy-dom`）：`happy-dom` 的 `NodeIterator` 未在遍历 `removeChild` 时按标准调整游标，会导致 `DOMPurify.sanitize()` 提前中止并漏检 XSS。
+- 视口锁定型 CSS Grid 布局（`.workspace` `height: 100dvh; overflow: hidden`）必须声明 `grid-template-rows: minmax(0, 1fr)`，且网格子项 `.main-panel` / `.sidebar` 必须声明 `min-height: 0; overflow: hidden`，否则长输出会撑高网格行并裁切底部输入框、阻塞滚动。

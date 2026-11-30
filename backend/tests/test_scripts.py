@@ -140,3 +140,43 @@ def test_process_control_times_out_if_process_never_exits(tmp_path):
             sleeper=lambda _: None,
             wait_steps=3,
         )
+
+
+def test_backup_script_create_snapshot_rejects_symlink_backup_dir(tmp_path):
+    backup = load_script("backup-platform.py", "backup_platform_mod")
+    data = tmp_path / "data"
+    data.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (data / "backups").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(RuntimeError, match="symlink"):
+        backup.create_snapshot(data)
+
+
+def test_benchmark_parse_args_and_completion_stream():
+    import httpx
+
+    bench = load_script("benchmark-inference.py", "benchmark_inference_mod")
+    parsed = bench.parse_args(["--repeats", "2", "--output-tokens", "32", "--prompt-tokens", "64", "128"])
+    assert parsed.repeats == 2
+    assert parsed.output_tokens == 32
+    assert parsed.prompt_tokens == [64, 128]
+
+    with pytest.raises(SystemExit):
+        bench.parse_args(["--repeats", "99"])
+
+    sse_body = (
+        'data: {"content":"hi","stop":false}\n'
+        'data: {"content":"","stop":true,"tokens_cached":10,'
+        '"timings":{"predicted_n":16,"prompt_per_second":100.0,"predicted_per_second":50.0,"prompt_ms":10.0,"predicted_ms":20.0}}\n'
+    )
+
+    def handler(request):
+        return httpx.Response(200, text=sse_body)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = bench.run_completion(client, [1, 2, 3], 16)
+    assert result["tokens_cached"] == 10
+    assert result["timings"]["predicted_n"] == 16
+

@@ -43,13 +43,17 @@ def inspect(directory):
             path = directory / "images" / image
             if not path.is_file() or path.is_symlink() or path.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
                 raise RuntimeError("Snapshot attachment is missing or invalid")
-        return {"users": len(users), "conversations": app.execute("SELECT COUNT(*) FROM conversations").fetchone()[0],
-                "messages": app.execute("SELECT COUNT(*) FROM messages").fetchone()[0], "images": len(images),
-                "sessions": auth.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]}
+        return {
+            "users": len(users),
+            "conversations": app.execute("SELECT COUNT(*) FROM conversations").fetchone()[0],
+            "messages": app.execute("SELECT COUNT(*) FROM messages").fetchone()[0],
+            "images": len(images),
+            "sessions": auth.execute("SELECT COUNT(*) FROM sessions").fetchone()[0],
+        }
 
 
 def verify(snapshot):
-    manifest = json.loads((snapshot / "manifest.json").read_text())
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     allowed = {"app.sqlite3", "auth.sqlite3", "cloud-config.json", "cloud-credential.json"}
     with tempfile.TemporaryDirectory(prefix="restore-check-", dir=snapshot.parent) as temporary:
         restored = Path(temporary)
@@ -65,26 +69,27 @@ def verify(snapshot):
         counts = inspect(restored)
         if counts != manifest["counts"]:
             raise RuntimeError("Restored counts differ from snapshot")
-        return {"restored_in_isolated_directory": True, "file_hashes_verified": True,
-                "sqlite_integrity_verified": True, "owners_and_images_verified": True, "counts": counts}
+        return {
+            "restored_in_isolated_directory": True,
+            "file_hashes_verified": True,
+            "sqlite_integrity_verified": True,
+            "owners_and_images_verified": True,
+            "counts": counts,
+        }
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("PERSONAL_QWEN_DATA_DIR", "/var/lib/personal-qwen")))
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path(os.environ.get("PERSONAL_QWEN_DATA_DIR", "/var/lib/personal-qwen")),
+    )
     parser.add_argument("--verify", type=Path, help="Verify an existing snapshot without changing live data")
-    args = parser.parse_args()
-    os.umask(0o077)
-    if args.verify:
-        print(json.dumps(verify(args.verify.resolve()), ensure_ascii=False, indent=2))
-        return
-    data = args.data_dir.resolve()
-    backup_root = data / "backups"
-    backup_root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if backup_root.is_symlink():
-        raise RuntimeError("Backup directory must not be a symlink")
-    snapshot = backup_root / ("snapshot-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + uuid.uuid4().hex[:8])
-    snapshot.mkdir(mode=0o700)
+    return parser.parse_args(argv)
+
+
+def copy_databases(data: Path, snapshot: Path) -> None:
     for name in ("app.sqlite3", "auth.sqlite3"):
         with read_db(data / name) as source, closing(sqlite3.connect(snapshot / name)) as target:
             source.backup(target)
@@ -93,6 +98,9 @@ def main():
     with closing(sqlite3.connect(snapshot / "auth.sqlite3")) as auth:
         with auth:
             auth.execute("DELETE FROM sessions")
+
+
+def copy_attachments_and_configs(data: Path, snapshot: Path) -> None:
     with read_db(snapshot / "app.sqlite3") as app:
         images = {row[0] for row in app.execute("SELECT DISTINCT image FROM messages WHERE image IS NOT NULL")}
     (snapshot / "images").mkdir(mode=0o700)
@@ -110,15 +118,48 @@ def main():
             raise RuntimeError("Configuration must not be a symlink")
         if source.is_file():
             shutil.copyfile(source, snapshot / name)
-    manifest = {"created_at": datetime.now(timezone.utc).isoformat(),
-                "counts": inspect(snapshot), "sha256": {}, "sessions_removed_from_copy": True}
+
+
+def write_manifest(snapshot: Path) -> None:
+    manifest = {
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "counts": inspect(snapshot),
+        "sha256": {},
+        "sessions_removed_from_copy": True,
+    }
     for path in sorted(snapshot.rglob("*")):
         if path.is_file():
             path.chmod(0o600)
             manifest["sha256"][path.relative_to(snapshot).as_posix()] = digest(path)
     (snapshot / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    result = {"snapshot": str(snapshot), "verification": verify(snapshot),
-              "scope": "same-host recovery check; not an off-host disaster recovery backup"}
+
+
+def create_snapshot(data: Path) -> Path:
+    backup_root = data / "backups"
+    backup_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if backup_root.is_symlink():
+        raise RuntimeError("Backup directory must not be a symlink")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + uuid.uuid4().hex[:8]
+    snapshot = backup_root / ("snapshot-" + stamp)
+    snapshot.mkdir(mode=0o700)
+    copy_databases(data, snapshot)
+    copy_attachments_and_configs(data, snapshot)
+    write_manifest(snapshot)
+    return snapshot
+
+
+def main(argv=None) -> None:
+    args = parse_args(argv)
+    os.umask(0o077)
+    if args.verify:
+        print(json.dumps(verify(args.verify.resolve()), ensure_ascii=False, indent=2))
+        return
+    snapshot = create_snapshot(args.data_dir.resolve())
+    result = {
+        "snapshot": str(snapshot),
+        "verification": verify(snapshot),
+        "scope": "same-host recovery check; not an off-host disaster recovery backup",
+    }
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

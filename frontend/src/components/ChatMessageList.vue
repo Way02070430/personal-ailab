@@ -3,8 +3,10 @@ import {
   Plus, Copy, Check, Code2, BookOpen, Terminal,
   LoaderCircle, CircleAlert, Image as ImageIcon,
 } from '@lucide/vue'
+import { BRAND_EYEBROW } from '../brand'
 import { renderMarkdown } from '../markdown'
 import type { Message, ModelStatus, Provider } from '../api'
+import BrandMark from './BrandMark.vue'
 
 defineProps<{
   loading: boolean
@@ -18,7 +20,23 @@ defineProps<{
 const emit = defineEmits<{
   'fill-prompt': [kind: string]
   copy: [message: Message]
+  notify: [text: string]
 }>()
+
+async function onMarkdownClick(event: MouseEvent) {
+  const target = event.target as HTMLElement | null
+  const button = target?.closest<HTMLButtonElement>('[data-code-copy]')
+  if (!button) return
+  const code = button.closest('.code-block')?.querySelector('code')?.textContent || ''
+  try {
+    await navigator.clipboard.writeText(code)
+    button.textContent = '已复制'
+    setTimeout(() => { button.textContent = '复制' }, 1800)
+  } catch (error) {
+    console.warn('Code block copy failed:', error)
+    emit('notify', '复制代码失败，请手动选择复制。')
+  }
+}
 </script>
 
 <template>
@@ -27,11 +45,9 @@ const emit = defineEmits<{
     <span>正在读取对话</span>
   </div>
   <div v-else-if="!messages.length" class="welcome">
-    <div class="welcome-eyebrow"><span class="eyebrow-line"></span>YOUR PERSONAL AI WORKSPACE</div>
+    <div class="welcome-eyebrow"><span class="eyebrow-line"></span>{{ BRAND_EYEBROW }}</div>
     <div class="welcome-mark">
-      <span class="brand-symbol">q<span></span></span>
-      <span class="spark spark-one"></span>
-      <span class="spark spark-two"></span>
+      <BrandMark size="lg" :with-text="false" />
     </div>
     <h1>从一个问题开始。</h1>
     <p class="welcome-intro">和 AI 一起读代码、理清概念、解决问题。</p>
@@ -69,7 +85,7 @@ const emit = defineEmits<{
       <span>{{ model?.image_input ? '文字与图片' : '文字输入' }}</span>
     </div>
   </div>
-  <div v-else class="message-list">
+  <div v-else class="message-list" @click="onMarkdownClick">
     <div class="conversation-start">
       <span></span>{{ provider === 'cloud' ? '云端推理 · 记录保存在当前平台' : '对话保存在当前平台' }}<span></span>
     </div>
@@ -83,14 +99,19 @@ const emit = defineEmits<{
         <span class="user-avatar">我</span>
       </template>
       <template v-else>
-        <span class="assistant-avatar"><span class="brand-symbol">q<span></span></span></span>
+        <span class="assistant-avatar"><BrandMark size="sm" :with-text="false" /></span>
         <div class="assistant-content">
           <div class="assistant-heading">
-            <strong>{{ message.metrics?.response_source === 'runtime' ? '平台' : message.metrics?.model_name || (provider === 'cloud' ? modelName : 'Qwen3.5') }}</strong>
+            <strong>{{ message.metrics?.response_source === 'runtime' ? '平台' : message.metrics?.model_name || (provider === 'cloud' ? modelName : 'Qwen3.5-9B') }}</strong>
             <span>{{ message.metrics?.response_source === 'runtime' ? '运行状态说明' : (message.metrics?.provider || provider) === 'cloud' ? '云端模型' : '本地模型' }}</span>
             <span v-if="message.status === 'streaming'" class="generating-label"><i></i>正在生成</span>
           </div>
-          <div v-if="message.content" class="markdown" :class="{ streaming: message.status === 'streaming' }" v-html="renderMarkdown(message.content)"></div>
+          <div
+            v-if="message.content"
+            class="markdown"
+            :class="{ streaming: message.status === 'streaming' }"
+            v-html="renderMarkdown(message.content, { highlight: message.status !== 'streaming' })"
+          ></div>
           <div v-else-if="message.status === 'streaming'" class="thinking-dots" aria-label="正在等待回答"><i></i><i></i><i></i></div>
           <p v-if="message.status === 'error'" class="message-error"><CircleAlert :size="16" />{{ message.error || '生成失败，请重试。' }}</p>
           <div v-if="message.status !== 'streaming'" class="message-footer">

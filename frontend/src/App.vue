@@ -2,11 +2,16 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PanelLeft, MoreHorizontal, Pencil, Trash2, Download, CircleAlert } from '@lucide/vue'
 import type { User } from './api'
+import { isMacPlatform, shortcutList } from './shortcuts'
 import { useModelStatus } from './composables/useModelStatus'
 import { useChatSession } from './composables/useChatSession'
+import { useTheme } from './composables/useTheme'
+import { useShortcuts } from './composables/useShortcuts'
 import ChatSidebar from './components/ChatSidebar.vue'
 import ChatMessageList from './components/ChatMessageList.vue'
 import ChatComposer from './components/ChatComposer.vue'
+import ModalShell from './components/ModalShell.vue'
+import ShortcutHelp from './components/ShortcutHelp.vue'
 import ProviderSettings from './ProviderSettings.vue'
 import AccountManager from './AccountManager.vue'
 
@@ -16,14 +21,17 @@ const emit = defineEmits<{ logout: []; password: [] }>()
 const sidebarOpen = ref(window.innerWidth > 760)
 const infoOpen = ref(false)
 const accountsOpen = ref(false)
+const shortcutsOpen = ref(false)
 const menuOpen = ref(false)
 const nearBottom = ref(true)
 const scroller = ref<HTMLElement>()
 const fileInput = ref<HTMLInputElement>()
+const sidebar = ref<InstanceType<typeof ChatSidebar>>()
 const composer = ref<InstanceType<typeof ChatComposer>>()
 let statusTimer: ReturnType<typeof setInterval> | undefined
-let returnFocus: HTMLElement | null = null
 
+const themeState = useTheme()
+const shortcutItems = computed(() => shortcutList(isMacPlatform()))
 const currentHolder = computed(() => session.current.value)
 const status = useModelStatus(currentHolder)
 
@@ -83,7 +91,6 @@ function fillPrompt(kind: string) {
 function openDialog(type: 'rename' | 'delete') {
   session.openDialog(type)
   menuOpen.value = false
-  nextTick(() => document.querySelector<HTMLInputElement>('.dialog-input')?.focus())
 }
 
 function handleExport() {
@@ -96,30 +103,32 @@ async function handleChooseProvider(next: 'local' | 'cloud') {
   await session.chooseProvider(next)
 }
 
-function closeOnEscape(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    infoOpen.value = false
-    accountsOpen.value = false
-    session.dialog.value = null
-    menuOpen.value = false
-  }
+function closeOverlays() {
+  infoOpen.value = false
+  accountsOpen.value = false
+  shortcutsOpen.value = false
+  session.dialog.value = null
+  menuOpen.value = false
+  if (window.innerWidth <= 760) sidebarOpen.value = false
 }
 
-watch(
-  () => infoOpen.value || !!session.dialog.value,
-  async (open) => {
-    if (open) {
-      returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      await nextTick()
-      document.querySelector<HTMLElement>('.modal-overlay input, .modal-overlay button')?.focus()
-    } else {
-      returnFocus?.focus()
-    }
-  },
-)
+function focusSearch() {
+  if (!sidebarOpen.value) sidebarOpen.value = true
+  sidebar.value?.focusSearch()
+}
+
+useShortcuts({
+  'focus-search': focusSearch,
+  'new-chat': () => { void session.newChat() },
+  'toggle-help': () => { shortcutsOpen.value = !shortcutsOpen.value },
+  escape: closeOverlays,
+})
+
+watch(sidebarOpen, (open) => {
+  document.body.style.overflow = open && window.innerWidth <= 760 ? 'hidden' : ''
+})
 
 onMounted(async () => {
-  document.addEventListener('keydown', closeOnEscape)
   await Promise.allSettled([session.refreshList(), status.refreshStatus()])
   const previous = localStorage.getItem('qwen-conversation')
   if (previous && session.conversations.value.some((item) => item.id === previous)) {
@@ -130,14 +139,15 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   clearInterval(statusTimer)
+  document.body.style.overflow = ''
   session.cleanup()
-  document.removeEventListener('keydown', closeOnEscape)
 })
 </script>
 
 <template>
   <div class="workspace" :class="{ 'sidebar-hidden': !sidebarOpen }">
     <ChatSidebar
+      ref="sidebar"
       :open="sidebarOpen"
       :user="user"
       :conversations="session.conversations.value"
@@ -148,12 +158,15 @@ onBeforeUnmount(() => {
       :model="status.model.value"
       :model-name="status.modelName.value"
       :status-text="status.statusText.value"
+      :theme="themeState.preference.value"
       @close="sidebarOpen = false"
       @new-chat="session.newChat"
       @select="session.selectConversation"
       @update:search="session.search.value = $event"
       @open-model="infoOpen = true"
       @open-accounts="accountsOpen = true"
+      @open-shortcuts="shortcutsOpen = true"
+      @update:theme="themeState.setPreference"
       @password="emit('password')"
       @logout="emit('logout')"
     />
@@ -196,6 +209,7 @@ onBeforeUnmount(() => {
           :copied="session.copied.value"
           @fill-prompt="fillPrompt"
           @copy="session.copyMessage"
+          @notify="session.notify"
         />
       </section>
 
@@ -218,6 +232,7 @@ onBeforeUnmount(() => {
         @refresh-status="status.refreshStatus"
         @pick-image="fileInput?.click()"
         @remove-attachment="session.attachment.value = null"
+        @attach-file="session.attachFile"
       />
       <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="chooseImage" />
     </main>
@@ -227,39 +242,48 @@ onBeforeUnmount(() => {
         <CircleAlert :size="17" />{{ session.toast.value }}
       </div>
     </Transition>
-    <div v-if="infoOpen" class="modal-overlay" @click.self="infoOpen = false">
-      <ProviderSettings
-        :provider="status.provider.value"
-        :output-limit="status.maxTokens.value"
-        :admin="user.role === 'admin'"
-        @close="infoOpen = false"
-        @choose="handleChooseProvider"
-        @limit="status.setLimit"
-        @updated="status.refreshStatus"
+
+    <ProviderSettings
+      v-if="infoOpen"
+      :provider="status.provider.value"
+      :output-limit="status.maxTokens.value"
+      :admin="user.role === 'admin'"
+      @close="infoOpen = false"
+      @choose="handleChooseProvider"
+      @limit="status.setLimit"
+      @updated="status.refreshStatus"
+    />
+    <AccountManager v-if="accountsOpen" @close="accountsOpen = false" />
+    <ShortcutHelp v-if="shortcutsOpen" :items="shortcutItems" @close="shortcutsOpen = false" />
+
+    <ModalShell
+      v-if="session.dialog.value"
+      :title="session.dialog.value === 'rename' ? '重命名对话' : '删除这段对话？'"
+      labelledby="confirm-title"
+      size="sm"
+      @close="session.dialog.value = null"
+    >
+      <input
+        v-if="session.dialog.value === 'rename'"
+        v-model="session.renameTitle.value"
+        class="dialog-input"
+        aria-label="对话标题"
+        maxlength="80"
+        @keydown.enter="session.confirmDialog"
       />
-    </div>
-    <div v-if="accountsOpen" class="modal-overlay" @click.self="accountsOpen = false">
-      <AccountManager @close="accountsOpen = false" />
-    </div>
-    <div v-if="session.dialog.value" class="modal-overlay" @click.self="session.dialog.value = null">
-      <section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-        <h2 id="confirm-title">{{ session.dialog.value === 'rename' ? '重命名对话' : '删除这段对话？' }}</h2>
-        <input
-          v-if="session.dialog.value === 'rename'"
-          v-model="session.renameTitle.value"
-          class="dialog-input"
-          aria-label="对话标题"
-          maxlength="80"
-          @keydown.enter="session.confirmDialog"
-        />
-        <p v-else>这段对话及其中的图片会从平台删除，无法恢复。</p>
+      <p v-else>这段对话及其中的图片会从平台删除，无法恢复。</p>
+      <template #footer>
         <div class="dialog-actions">
-          <button @click="session.dialog.value = null">取消</button>
-          <button :class="{ destructive: session.dialog.value === 'delete' }" @click="session.confirmDialog">
+          <button class="provider-secondary" @click="session.dialog.value = null">取消</button>
+          <button
+            class="provider-primary"
+            :class="{ destructive: session.dialog.value === 'delete' }"
+            @click="session.confirmDialog"
+          >
             {{ session.dialog.value === 'rename' ? '保存' : '删除对话' }}
           </button>
         </div>
-      </section>
-    </div>
+      </template>
+    </ModalShell>
   </div>
 </template>

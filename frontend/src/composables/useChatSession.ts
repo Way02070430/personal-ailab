@@ -2,11 +2,10 @@ import { computed, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import { api, streamMessage } from '../api'
 import type { Conversation, Message, ModelStatus, Provider, SseEvent } from '../api'
+import { readImageFile, validateImageFile } from '../attachments'
+import type { Attachment } from '../attachments'
 
-export interface ChatAttachment {
-  name: string
-  data: string
-}
+export type ChatAttachment = Attachment
 
 export interface ChatSessionDeps {
   provider: Ref<Provider>
@@ -60,15 +59,6 @@ function groupConversations(items: Conversation[]): Array<{ label: string; items
   const recent = items.filter((item) => new Date(item.updated_at).toLocaleDateString() === today)
   const older = items.filter((item) => new Date(item.updated_at).toLocaleDateString() !== today)
   return [{ label: '今天', items: recent }, { label: '更早的对话', items: older }].filter((group) => group.items.length)
-}
-
-function readDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error('图片读取失败，请重新选择。'))
-    reader.readAsDataURL(file)
-  })
 }
 
 function flushPendingTokens(core: SessionCore, rt: StreamRuntime) {
@@ -235,19 +225,16 @@ async function runNewChat(core: SessionCore, deps: ChatSessionDeps, rt: StreamRu
 }
 
 async function runAttachFile(core: SessionCore, deps: ChatSessionDeps, file: File) {
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-    core.notify('请选择 PNG、JPEG 或 WebP 图片。')
-    return
-  }
-  if (file.size > 6 * 1024 * 1024) {
-    core.notify('图片请控制在 6MB 以内。')
+  const error = validateImageFile(file)
+  if (error) {
+    core.notify(error)
     return
   }
   try {
-    core.attachment.value = { name: file.name, data: await readDataUrl(file) }
+    core.attachment.value = await readImageFile(file)
     deps.onFocusInput()
-  } catch (error) {
-    core.notify((error as Error).message)
+  } catch (cause) {
+    core.notify((cause as Error).message)
   }
 }
 

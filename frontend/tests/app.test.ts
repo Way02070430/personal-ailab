@@ -63,6 +63,8 @@ function mockInitialFetches() {
 
 beforeEach(() => {
   localStorage.clear()
+  document.documentElement.removeAttribute('data-theme')
+  document.body.style.overflow = ''
 })
 
 afterEach(() => {
@@ -96,7 +98,7 @@ describe('App.vue', () => {
     wrapper.unmount()
   })
 
-  test('forwards password and logout actions and fills starter prompt', async () => {
+  test('forwards password and logout actions via UserMenu and fills starter prompt', async () => {
     mockInitialFetches()
     const wrapper = mount(App, { props: { user: adminUser } })
     await flushPromises()
@@ -105,11 +107,52 @@ describe('App.vue', () => {
     const textarea = wrapper.find('textarea').element as HTMLTextAreaElement
     expect(textarea.value).toContain('解释下面这段代码')
 
-    const buttons = wrapper.findAll('.account-controls button')
-    await buttons[1].trigger('click')
-    await buttons[2].trigger('click')
+    await wrapper.find('.user-menu-trigger').trigger('click')
+    await wrapper.findAll('[role="menuitem"]')[2].trigger('click')
+    await wrapper.find('.user-menu-trigger').trigger('click')
+    await wrapper.findAll('[role="menuitem"]')[3].trigger('click')
     expect(wrapper.emitted('password')).toHaveLength(1)
     expect(wrapper.emitted('logout')).toHaveLength(1)
     wrapper.unmount()
+  })
+
+  test('switches theme from UserMenu and supports global shortcuts', async () => {
+    mockInitialFetches()
+    const wrapper = mount(App, { attachTo: document.body, props: { user: adminUser } })
+    await flushPromises()
+
+    await wrapper.find('.user-menu-trigger').trigger('click')
+    await wrapper.findAll('[role="radio"]')[1].trigger('click')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true, cancelable: true }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('键盘快捷键')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }))
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.find('.search-box input').element)
+    wrapper.unmount()
+  })
+
+  test('locks body scroll when mobile drawer opens and restores on close', async () => {
+    mockInitialFetches()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 480 })
+    const wrapper = mount(App, { props: { user: adminUser } })
+    await flushPromises()
+
+    await wrapper.find('.sidebar-toggle').trigger('click')
+    await flushPromises()
+    expect(document.body.style.overflow).toBe('hidden')
+
+    await wrapper.find('.mobile-scrim').trigger('click')
+    await flushPromises()
+    expect(document.body.style.overflow).toBe('')
+    wrapper.unmount()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 })
   })
 })

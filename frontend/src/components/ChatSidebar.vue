@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import { nextTick, ref } from 'vue'
 import { Plus, Search, MessageSquare, X, Cpu, ChevronDown, Cloud } from '@lucide/vue'
 import type { Conversation, ModelStatus, Provider, User } from '../api'
+import type { ThemePreference } from '../theme'
+import BrandMark from './BrandMark.vue'
+import UserMenu from './UserMenu.vue'
 
 defineProps<{
   open: boolean
@@ -13,6 +17,7 @@ defineProps<{
   model: ModelStatus | null
   modelName: string
   statusText: string
+  theme: ThemePreference
 }>()
 
 const emit = defineEmits<{
@@ -24,21 +29,30 @@ const emit = defineEmits<{
   'open-accounts': []
   password: []
   logout: []
+  'update:theme': [value: ThemePreference]
+  'open-shortcuts': []
 }>()
+
+const searchInput = ref<HTMLInputElement>()
+
+function focusSearch() {
+  nextTick(() => searchInput.value?.focus())
+}
+
+defineExpose({ focusSearch })
 </script>
 
 <template>
   <button v-if="open" class="mobile-scrim" aria-label="收起侧边栏" @click="emit('close')"></button>
   <aside class="sidebar" :class="{ open }">
     <div class="brand">
-      <span class="brand-symbol">q<span></span></span>
-      <span>Qwen<span class="brand-light">Lab</span></span>
-      <span class="brand-local">LOCAL</span>
+      <BrandMark size="md" />
     </div>
     <button class="new-chat" @click="emit('new-chat')"><Plus :size="18" />新建对话<kbd>＋</kbd></button>
     <label class="search-box">
       <Search :size="16" />
       <input
+        ref="searchInput"
         :value="search"
         aria-label="搜索历史对话"
         placeholder="搜索对话"
@@ -79,15 +93,14 @@ const emit = defineEmits<{
       </span>
       <ChevronDown :size="15" />
     </button>
-    <div class="account-controls">
-      <button v-if="user.role === 'admin'" @click="emit('open-accounts')">账号管理</button>
-      <button @click="emit('password')">修改密码</button>
-      <button @click="emit('logout')">退出登录</button>
-    </div>
-    <div class="sidebar-footer">
-      <span class="profile-avatar">{{ user.username[0]?.toUpperCase() }}</span>
-      <span>{{ user.username }}</span>
-      <span class="local-tag">{{ user.role === 'admin' ? '管理员' : '同学' }}</span>
-    </div>
+    <UserMenu
+      :user="user"
+      :theme="theme"
+      @open-accounts="emit('open-accounts')"
+      @open-shortcuts="emit('open-shortcuts')"
+      @password="emit('password')"
+      @logout="emit('logout')"
+      @update:theme="emit('update:theme', $event)"
+    />
   </aside>
 </template>

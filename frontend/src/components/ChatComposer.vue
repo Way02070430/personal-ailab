@@ -6,6 +6,7 @@ import {
 } from '@lucide/vue'
 import type { ModelStatus, Provider } from '../api'
 import type { ChatAttachment } from '../composables/useChatSession'
+import { firstImageFromTransfer } from '../attachments'
 
 const props = defineProps<{
   draft: string
@@ -28,9 +29,11 @@ const emit = defineEmits<{
   'refresh-status': []
   'pick-image': []
   'remove-attachment': []
+  'attach-file': [file: File]
 }>()
 
 const textarea = ref<HTMLTextAreaElement>()
+const dragging = ref(false)
 
 function resize() {
   nextTick(() => {
@@ -57,6 +60,32 @@ function onKey(event: KeyboardEvent) {
   }
 }
 
+function onPaste(event: ClipboardEvent) {
+  const file = firstImageFromTransfer(event.clipboardData)
+  if (!file) return
+  event.preventDefault()
+  emit('attach-file', file)
+}
+
+function onDragOver(event: DragEvent) {
+  if (event.dataTransfer?.types?.includes('Files')) {
+    event.preventDefault()
+    dragging.value = true
+  }
+}
+
+function onDragLeave(event: DragEvent) {
+  if (event.currentTarget === event.target) dragging.value = false
+}
+
+function onDrop(event: DragEvent) {
+  dragging.value = false
+  const file = firstImageFromTransfer(event.dataTransfer)
+  if (!file) return
+  event.preventDefault()
+  emit('attach-file', file)
+}
+
 defineExpose({ resize, focus })
 </script>
 
@@ -74,7 +103,13 @@ defineExpose({ resize, focus })
     </div>
     <p v-if="provider === 'cloud'" class="cloud-chat-notice">发送后，当前问题及此会话历史会交给配置的云端服务处理。</p>
     <p v-if="attachment && !model?.image_input" class="provider-error">此模型未配置识图能力，请移除图片或切换模型。</p>
-    <div class="composer" :class="{ focused: false, busy: generating }">
+    <div
+      class="composer"
+      :class="{ busy: generating, dragging }"
+      @dragover="onDragOver"
+      @dragleave="onDragLeave"
+      @drop="onDrop"
+    >
       <div v-if="attachment" class="attachment-preview">
         <img :src="attachment.data" alt="待发送图片预览" />
         <div><strong>{{ attachment.name }}</strong><span>图片已准备好</span></div>
@@ -84,11 +119,12 @@ defineExpose({ resize, focus })
         ref="textarea"
         :value="draft"
         aria-label="输入问题"
-        placeholder="有什么想一起弄明白的？"
+        placeholder="有什么想一起弄明白的？支持粘贴或拖拽图片…"
         rows="1"
         maxlength="20000"
         @input="onInput"
         @keydown="onKey"
+        @paste="onPaste"
       ></textarea>
       <div class="composer-toolbar">
         <div class="composer-tools">

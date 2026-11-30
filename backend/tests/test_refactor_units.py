@@ -1,3 +1,4 @@
+import ast
 import asyncio
 import base64
 import io
@@ -10,6 +11,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
+import backend.app as app_module
 from backend.auth_middleware import AuthMiddleware
 from backend.auth_store import (
     AuthStore,
@@ -27,6 +29,7 @@ from backend.media import (
     save_image,
 )
 from backend.providers import CloudConfig, CloudRegistry
+from backend.routes import ChatInput, CreateInput, RenameInput, create_api_router
 from backend.runtime import (
     build_cloud_public,
     fetch_local_runtime,
@@ -314,6 +317,49 @@ def test_generation_manager_enforces_user_and_global_concurrency(tmp_path):
         manager._check_concurrency("c2", "u2")
     assert global_full.value.status_code == 429
     assert "当前生成任务已满" in global_full.value.detail
+
+
+def test_routes_module_and_app_backward_compatible_exports(tmp_path):
+    settings = Settings(data_dir=tmp_path, model_url="http://127.0.0.1:8080", model_id="qwen3.5-9b")
+    cloud = CloudRegistry(tmp_path)
+    manager = GenerationManager(settings, cloud, tmp_path)
+    router = create_api_router(settings, cloud, manager, tmp_path)
+    paths = {route.path for route in router.routes}
+    assert {
+        "/api/health",
+        "/api/status",
+        "/api/cloud",
+        "/api/cloud/test",
+        "/api/conversations",
+        "/api/conversations/{conversation_id}",
+        "/api/conversations/{conversation_id}/stop",
+        "/api/conversations/{conversation_id}/messages",
+        "/api/images/{name}",
+    }.issubset(paths)
+    assert ChatInput().content == ""
+    assert CreateInput().provider == "local"
+    assert RenameInput(title="test").title == "test"
+    for symbol in ("app", "create_app", "save_image", "model_messages", "event"):
+        assert hasattr(app_module, symbol)
+
+
+def test_backend_source_quality_gate_function_length_and_no_empty_excepts():
+    backend_dir = Path(__file__).resolve().parent.parent
+    oversized = []
+    empty_excepts = []
+    for path in sorted(backend_dir.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                length = (node.end_lineno or node.lineno) - node.lineno + 1
+                if length > 50:
+                    oversized.append((path.name, node.name, length))
+            if isinstance(node, ast.ExceptHandler):
+                if len(node.body) == 1 and isinstance(node.body[0], ast.Pass):
+                    empty_excepts.append((path.name, node.lineno))
+    assert oversized == [], f"Functions exceeding 50 lines: {oversized}"
+    assert empty_excepts == [], f"Empty except: pass blocks found: {empty_excepts}"
+
 
 
 

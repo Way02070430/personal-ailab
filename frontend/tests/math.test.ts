@@ -1,7 +1,6 @@
-import { test } from 'node:test'
-import assert from 'node:assert/strict'
+import { expect, test } from 'vitest'
 import { Marked } from 'marked'
-import { enableMath } from '../src/math.ts'
+import { enableMath } from '../src/math'
 
 const markdown = new Marked({ breaks: true, gfm: true })
 enableMath(markdown)
@@ -13,15 +12,15 @@ test('all four math delimiters preserve LaTeX before markdown escaping', () => {
 $$\frac{1}{\sqrt{2\pi}}e^{-x^2/2}$$
 
 \[\begin{bmatrix}a&b\\c&d\end{bmatrix}\]`)
-  assert.equal((html.match(/class="katex"/g) || []).length, 4)
-  assert.equal((html.match(/class="katex-display"/g) || []).length, 2)
-  assert.doesNotMatch(html, /katex-error/)
+  expect((html.match(/class="katex"/g) || []).length).toBe(4)
+  expect((html.match(/class="katex-display"/g) || []).length).toBe(2)
+  expect(html).not.toMatch(/katex-error/)
 })
 
 test('code blocks and inline code remain literal', () => {
   const html = render('`$x^2$`\n\n```latex\n$$x^2$$\n```')
-  assert.doesNotMatch(html, /class="katex"/)
-  assert.match(html, /<code>\$x\^2\$/)
+  expect(html).not.toMatch(/class="katex"/)
+  expect(html).toMatch(/<code>\$x\^2\$/)
 })
 
 test('aligned formulas in existing single dollar responses render', () => {
@@ -29,17 +28,17 @@ test('aligned formulas in existing single dollar responses render', () => {
 E(X+Y)&=E(X)+E(Y)\\
 &=2
 \end{aligned}$`)
-  assert.match(html, /class="katex"/)
-  assert.doesNotMatch(html, /katex-error/)
+  expect(html).toMatch(/class="katex"/)
+  expect(html).not.toMatch(/katex-error/)
 })
 
 test('an unfinished stream can be rerendered when delimiter arrives', () => {
-  assert.doesNotMatch(render('Answer $\\frac{1}{2}'), /class="katex"/)
-  assert.match(render('Answer $\\frac{1}{2}$'), /class="katex"/)
-  assert.match(render('**bold** and $x$'), /<strong>bold<\/strong>/)
+  expect(render('Answer $\\frac{1}{2}')).not.toMatch(/class="katex"/)
+  expect(render('Answer $\\frac{1}{2}$')).toMatch(/class="katex"/)
+  expect(render('**bold** and $x$')).toMatch(/<strong>bold<\/strong>/)
 })
 
 test('untrusted TeX cannot generate external links or image requests', () => {
   const html = render(String.raw`$\href{javascript:alert(1)}{click}$ $\includegraphics{https://example.com/x.png}$`)
-  assert.doesNotMatch(html, /href=|<img|<script/)
+  expect(html).not.toMatch(/href=|<img|<script/)
 })

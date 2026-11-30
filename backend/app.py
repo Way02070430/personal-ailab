@@ -1,25 +1,21 @@
-import asyncio
-from contextlib import asynccontextmanager, suppress
-import json
+from contextlib import asynccontextmanager
 import re
-import time
 from typing import Literal
 
-import anyio
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 import httpx
 from pydantic import BaseModel, Field
 
 from .auth import AuthMiddleware, AuthStore, auth_router
-from .media import match_vision_capability_reply, model_messages, save_image
-from .providers import CloudConfig, CloudRegistry, cloud_error
+from .generation import GenerationManager, sse_event as event
+from .media import model_messages, save_image
+from .providers import CloudConfig, CloudRegistry
 from .runtime import (
     build_cloud_public,
     build_cloud_status,
-    fetch_local_runtime,
     probe_cloud_connection,
     probe_local_status,
 )
@@ -41,15 +37,11 @@ class CreateInput(BaseModel):
     provider: Literal["local", "cloud"] = "local"
 
 
-def event(name, value):
-    return f"event: {name}\ndata: {json.dumps(value, ensure_ascii=False)}\n\n"
-
-
 def create_app(settings: Settings | None = None, transport=None, cloud_transport=None):
     settings = settings or Settings.load()
-    active = {}
     image_dir = settings.data_dir / "images"
     cloud = CloudRegistry(settings.data_dir)
+    manager = GenerationManager(settings, cloud, image_dir)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -63,10 +55,7 @@ def create_app(settings: Settings | None = None, transport=None, cloud_transport
         app.state.cloud_client = httpx.AsyncClient(timeout=httpx.Timeout(180, connect=10, pool=5),
                                                  trust_env=cloud_transport is None, transport=cloud_transport)
         yield
-        tasks = [entry["task"] for entry in list(active.values())]
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await manager.cancel_all()
         await app.state.client.aclose()
         await app.state.cloud_client.aclose()
 
@@ -107,8 +96,8 @@ def create_app(settings: Settings | None = None, transport=None, cloud_transport
     @app.get("/api/status")
     async def status(request: Request, provider: Literal["local", "cloud"] = "local"):
         if provider == "cloud":
-            return build_cloud_status(cloud, settings, request.state.user, len(active))
-        return await probe_local_status(app.state.client, settings, len(active))
+            return build_cloud_status(cloud, settings, request.state.user, manager.active_count)
+        return await probe_local_status(app.state.client, settings, manager.active_count)
 
     @app.get("/api/conversations")
     def list_conversations(request: Request):
@@ -144,178 +133,15 @@ def create_app(settings: Settings | None = None, transport=None, cloud_transport
             raise HTTPException(404, "图片不存在。")
         return FileResponse(image_dir / name, media_type="image/png")
 
-    async def cancel_generation(conversation_id):
-        entry = active.get(conversation_id)
-        if entry:
-            entry["task"].cancel()
-            with anyio.CancelScope(shield=True):
-                with suppress(asyncio.CancelledError):
-                    await entry["task"]
-                app.state.store.interrupt(entry["message_id"])
-
     @app.post("/api/conversations/{conversation_id}/stop")
     async def stop(conversation_id: str):
         app.state.store.get(conversation_id)
-        await cancel_generation(conversation_id)
+        await manager.cancel(app, conversation_id)
         return {"status": "stopped"}
 
     @app.post("/api/conversations/{conversation_id}/messages")
     async def chat(conversation_id: str, body: ChatInput, request: Request):
-        content = body.content.strip()
-        if not content and not body.image:
-            raise HTTPException(422, "请输入问题或添加一张图片。")
-        existing = app.state.store.get(conversation_id)
-        owner_id = request.state.user["id"]
-        if conversation_id in active:
-            raise ConversationBusy()
-        if any(entry["owner_id"] == owner_id for entry in active.values()):
-            raise HTTPException(429, "你已有一条回答正在生成，请先停止或等待完成。")
-        if len(active) >= settings.max_active_requests:
-            raise HTTPException(429, "当前生成任务已满，请稍后再试。")
-        provider = existing["provider"]
-        config = cloud.load() if provider == "cloud" else None
-        key = cloud.key(config) if config else None
-        if config and existing["route_key"] != config.route_key:
-            raise HTTPException(409, "云端地址或模型已变更，请新建云端对话后发送。")
-        if config and not key:
-            raise HTTPException(422, "云端密钥尚未配置，请在本机终端配置。")
-        output_limit = body.max_tokens or (config.default_output_tokens if config else settings.default_output_tokens)
-        maximum = config.max_output_tokens if config else settings.max_output_tokens
-        if config and request.state.user["role"] != "admin":
-            maximum = min(maximum, 2048)
-            if body.max_tokens is None:
-                output_limit = min(output_limit, maximum)
-        if output_limit > maximum:
-            raise HTTPException(422, f"所选模型的单次回答上限为 {maximum} tokens。")
-        if config and not config.image_input and (body.image or any(message["image"] for message in existing["messages"])):
-            raise HTTPException(422, "此云端模型未配置图片输入能力，请使用文字对话或切换至本地模型。")
-        picture = save_image(body.image, image_dir) if body.image else None
-        try:
-            if config and request.state.user["role"] != "admin":
-                app.state.auth.reserve_cloud(owner_id, settings.member_cloud_daily_requests)
-            conversation, user_id, assistant_id = app.state.store.prepare(conversation_id, content, picture)
-        except Exception:
-            if picture:
-                (image_dir / picture).unlink(missing_ok=True)
-            raise
-        queue = asyncio.Queue()
-
-        async def run_generation():
-            answer, state, failure = "", "error", None
-            timings, usage = {}, {}
-            finish_reason = None
-            response_source = "model"
-            started, checkpoint, first_token = time.perf_counter(), time.perf_counter(), None
-            try:
-                runtime = ({"provider": "cloud", "model_id": config.model_id, "vision": config.image_input, "context_size": config.context_size}
-                           if config else await fetch_local_runtime(app.state.client, settings))
-                # Self-description must come from running service capabilities, not model guesses.
-                capability_reply = match_vision_capability_reply(content, bool(body.image), runtime, config)
-                if capability_reply is not None:
-                    response_source = "runtime"
-                    answer = capability_reply
-                    first_token = (time.perf_counter() - started) * 1000
-                    queue.put_nowait(("token", {"delta": answer}))
-                    state = "completed"
-                    return
-                if body.image and not runtime["vision"]:
-                    raise ValueError("当前推理服务未启用视觉能力，请检查视觉投影器是否已加载。")
-                payload = {"model": config.model_id if config else settings.model_id, "messages": model_messages(conversation, user_id, image_dir, settings, runtime),
-                           "max_tokens": output_limit, "stream": True, "stream_options": {"include_usage": True}}
-                if config and not config.include_usage:
-                    payload.pop("stream_options")
-                if config and config.thinking_mode != "default":
-                    payload["thinking"] = {"type": config.thinking_mode}
-                request_client = app.state.cloud_client if config else app.state.client
-                request_url = config.base_url + "/chat/completions" if config else "/v1/chat/completions"
-                headers = {"Authorization": "Bearer " + key} if config else {}
-                async with request_client.stream("POST", request_url, json=payload, headers=headers) as response:
-                    if response.status_code != 200:
-                        if config:
-                            await response.aclose()
-                            raise ValueError(cloud_error(response.status_code))
-                        details = (await response.aread()).decode(errors="replace")
-                        if "context" in details.lower() or "exceed" in details.lower():
-                            raise ValueError(f"输入和回答超出当前 {runtime['context_size']:,} tokens 上下文，请新建对话或缩短问题。")
-                        raise ValueError(f"模型服务暂时无法处理请求（HTTP {response.status_code}），请稍后重试。")
-                    completed = False
-                    async for line in response.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        raw = line[5:].strip()
-                        if not raw:
-                            continue
-                        if raw == "[DONE]":
-                            completed = True
-                            break
-                        chunk = json.loads(raw)
-                        if chunk.get("error"):
-                            raise ValueError("模型生成失败，请缩短问题后重试。")
-                        timings = chunk.get("timings") or timings
-                        usage = chunk.get("usage") or usage
-                        for choice in chunk.get("choices") or []:
-                            finish_reason = choice.get("finish_reason") or finish_reason
-                            delta = choice.get("delta", {}).get("content")
-                            if delta:
-                                if first_token is None:
-                                    first_token = (time.perf_counter() - started) * 1000
-                                answer += delta
-                                queue.put_nowait(("token", {"delta": delta}))
-                                if time.perf_counter() - checkpoint > 0.8:
-                                    app.state.store.checkpoint(assistant_id, answer)
-                                    checkpoint = time.perf_counter()
-                    if not completed and not (config and finish_reason in {"stop", "length", "content_filter"}):
-                        raise ValueError("模型连接中断，已保留收到的内容。")
-                    if not answer.strip():
-                        raise ValueError("模型没有返回正文，请重试。")
-                    state = "completed"
-            except asyncio.CancelledError:
-                state = "stopped"
-            except httpx.HTTPError:
-                failure = "无法连接云端模型，请检查网络、地址和代理配置。" if config else "无法连接本地模型，请确认 Qwen3.5-9B 服务正在运行。"
-            except (ValueError, OSError) as error:
-                failure = str(error)[:240]
-            except Exception:
-                failure = "生成过程中出现异常，已保存收到的内容。"
-            finally:
-                metrics = {"elapsed_ms": (time.perf_counter() - started) * 1000,
-                           "first_token_ms": first_token, "tokens_per_second": timings.get("predicted_per_second"),
-                           "output_tokens": usage.get("completion_tokens", timings.get("predicted_n")),
-                           "input_tokens": usage.get("prompt_tokens", timings.get("prompt_n"))}
-                metrics["finish_reason"] = finish_reason
-                metrics["response_source"] = response_source
-                metrics.update(provider=provider, model_id=config.model_id if config else settings.model_id,
-                               model_name=config.name if config else "Qwen3.5-9B")
-                message = app.state.store.finish(assistant_id, answer, state, failure, metrics)
-                queue.put_nowait(("error" if failure else "done", {"message": message, "detail": failure}))
-                active.pop(conversation_id, None)
-
-        task = asyncio.create_task(run_generation())
-        active[conversation_id] = {"task": task, "message_id": assistant_id, "owner_id": owner_id}
-
-        def recover_cancelled_task(finished):
-            # Cancellation can arrive before the coroutine enters its try/finally.
-            if finished.cancelled():
-                message = app.state.store.finish(assistant_id, "", "stopped")
-                queue.put_nowait(("done", {"message": message, "detail": None}))
-                if active.get(conversation_id, {}).get("task") is finished:
-                    active.pop(conversation_id, None)
-
-        task.add_done_callback(recover_cancelled_task)
-
-        async def stream():
-            try:
-                yield event("meta", {"conversation": conversation, "user_id": user_id, "assistant_id": assistant_id})
-                while True:
-                    name, value = await queue.get()
-                    yield event(name, value)
-                    if name in {"done", "error"}:
-                        break
-            finally:
-                if not task.done():
-                    await cancel_generation(conversation_id)
-
-        return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        return manager.start_stream(app, conversation_id, body, request.state.user)
 
     dist = ROOT / "frontend/dist"
     if dist.is_dir():

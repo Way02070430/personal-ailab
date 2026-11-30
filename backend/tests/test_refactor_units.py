@@ -2,6 +2,7 @@ import asyncio
 import base64
 import io
 import logging
+from pathlib import Path
 import time
 import httpx
 import pytest
@@ -18,6 +19,7 @@ from backend.auth_store import (
     valid_password,
     verify_password,
 )
+from backend.generation import GenerationManager, sse_event
 from backend.media import (
     build_system_prompt,
     match_vision_capability_reply,
@@ -286,6 +288,33 @@ def test_runtime_probe_cloud_connection_handles_404_and_network_error(tmp_path):
     failed = asyncio.run(check_with(net_err))
     assert failed["connection"]["ok"] is False
     assert "无法验证云端连接" in failed["connection"]["message"]
+
+
+def test_generation_sse_event_and_metrics_shape():
+    encoded = sse_event("token", {"delta": "你好"})
+    assert encoded == 'event: token\ndata: {"delta": "你好"}\n\n'
+
+    settings = Settings(data_dir=Path("/tmp"), model_url="http://127.0.0.1:8080", model_id="qwen3.5-9b")
+    cloud = CloudRegistry(Path("/tmp"))
+    manager = GenerationManager(settings, cloud, Path("/tmp"))
+    assert manager.active_count == 0
+
+
+def test_generation_manager_enforces_user_and_global_concurrency(tmp_path):
+    settings = Settings(data_dir=tmp_path, model_url="http://127.0.0.1:8080", model_id="qwen3.5-9b", max_active_requests=1)
+    manager = GenerationManager(settings, CloudRegistry(tmp_path), tmp_path)
+    manager.active["c1"] = {"task": None, "message_id": "m1", "owner_id": "u1"}
+
+    with pytest.raises(HTTPException) as same_user:
+        manager._check_concurrency("c2", "u1")
+    assert same_user.value.status_code == 429
+    assert "已有一条回答正在生成" in same_user.value.detail
+
+    with pytest.raises(HTTPException) as global_full:
+        manager._check_concurrency("c2", "u2")
+    assert global_full.value.status_code == 429
+    assert "当前生成任务已满" in global_full.value.detail
+
 
 
 

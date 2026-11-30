@@ -6,7 +6,7 @@
 
 已加入通用 Chat Completions 云端接入，并配置 DeepSeek Flash。本地／云端分别保存会话和输出预算，云端默认 2,048 tokens，关闭思考模式；密钥仅保存在后端。使用方式与边界见 [云端模型说明](docs/cloud-models.md)。
 
-本机入口：<http://127.0.0.1:8010>（服务需按需手动启动，不默认常驻）。项目总体进度与交接见 [项目进度](PROGRESS.md)，新环境迁移与源码外资产清单见 [迁移清单](docs/migration-checklist.md)；启动、构建、数据位置与限制见 [平台说明](docs/platform.md)，模型文件和参数见 [模型部署](docs/qwen3.5-9b.md)，引擎编译见 [本地推理引擎](docs/local-runtime.md)。
+本机入口：<http://127.0.0.1:8010>（服务需按需手动启动，不默认常驻）。日常启停与操作见 [启动与使用手册](docs/user-guide.md)，项目总体进度与交接见 [项目进度](PROGRESS.md)，新环境迁移与源码外资产清单见 [迁移清单](docs/migration-checklist.md)；启动、构建、数据位置与限制见 [平台说明](docs/platform.md)，模型文件和参数见 [模型部署](docs/qwen3.5-9b.md)，引擎编译见 [本地推理引擎](docs/local-runtime.md)。
 
 ```text
 浏览器 Vue → FastAPI :8010 → llama.cpp :8080 → RTX 5060 Ti

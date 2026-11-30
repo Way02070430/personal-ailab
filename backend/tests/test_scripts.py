@@ -1,3 +1,4 @@
+import ast
 import importlib.util
 from pathlib import Path
 import signal
@@ -179,4 +180,46 @@ def test_benchmark_parse_args_and_completion_stream():
         result = bench.run_completion(client, [1, 2, 3], 16)
     assert result["tokens_cached"] == 10
     assert result["timings"]["predicted_n"] == 16
+
+
+def test_all_python_scripts_import_safely_and_meet_quality_gates():
+    library_modules = {"platform_session.py", "process_control.py"}
+    oversized = []
+    empty_excepts = []
+    missing_main_guard = []
+
+    for path in sorted(SCRIPTS_DIR.glob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                length = (node.end_lineno or node.lineno) - node.lineno + 1
+                if length > 50:
+                    oversized.append((path.name, node.name, length))
+            if isinstance(node, ast.ExceptHandler):
+                if len(node.body) == 1 and isinstance(node.body[0], ast.Pass):
+                    empty_excepts.append((path.name, node.lineno))
+        if path.name not in library_modules and 'if __name__ == "__main__":' not in source:
+            missing_main_guard.append(path.name)
+        mod = load_script(path.name, f"script_gate_{path.stem.replace('-', '_')}")
+        assert mod is not None
+
+    assert oversized == [], f"Script functions exceeding 50 lines: {oversized}"
+    assert empty_excepts == [], f"Empty except: pass in scripts: {empty_excepts}"
+    assert missing_main_guard == [], f"Missing __main__ guard: {missing_main_guard}"
+
+
+def test_all_shell_and_powershell_scripts_enable_strict_error_modes():
+    sh_files = sorted(SCRIPTS_DIR.glob("*.sh"))
+    ps1_files = sorted(SCRIPTS_DIR.glob("*.ps1"))
+    assert len(sh_files) >= 10
+    assert len(ps1_files) >= 3
+
+    for path in sh_files:
+        text = path.read_text(encoding="utf-8")
+        assert "set -euo pipefail" in text, f"{path.name} missing set -euo pipefail"
+    for path in ps1_files:
+        text = path.read_text(encoding="utf-8")
+        assert "$ErrorActionPreference = 'Stop'" in text, f"{path.name} missing ErrorActionPreference Stop"
+
 

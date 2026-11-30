@@ -60,6 +60,7 @@ export interface ModelStatus {
 }
 
 export type Provider = 'local' | 'cloud'
+
 export interface CloudConfig {
   credential_command?: string
   credential_location?: string
@@ -77,30 +78,91 @@ export interface CloudConfig {
   connection?: { ok: boolean; message: string } | null
 }
 
-export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/api${path}`, { ...options, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...options.headers } })
-  if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('qwen-session-expired'))
-    const data = await response.json().catch(() => ({}))
-    const detail = Array.isArray(data.detail) ? data.detail.map((item: { msg?: string }) => item.msg?.replace(/^Value error, /, '')).filter(Boolean).join('；') : data.detail
-    throw new Error(typeof detail === 'string' ? detail : `请求失败（${response.status}）`)
+export type SseEvent =
+  | { name: 'meta'; data: { conversation: Conversation; user_id: string; assistant_id: string } }
+  | { name: 'token'; data: { delta: string } }
+  | { name: 'done'; data: { message: Message; detail: string | null } }
+  | { name: 'error'; data: { message: Message; detail: string | null } }
+
+interface ErrorPayload {
+  detail?: string | Array<{ msg?: string }>
+}
+
+export async function readErrorDetail(response: Response): Promise<string> {
+  const fallback = `请求失败（${response.status}）`
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.toLowerCase().includes('application/json')) return fallback
+  try {
+    const data = (await response.json()) as ErrorPayload
+    if (Array.isArray(data.detail)) {
+      const joined = data.detail
+        .map((item) => item.msg?.replace(/^Value error, /, ''))
+        .filter(Boolean)
+        .join('；')
+      return joined || fallback
+    }
+    return typeof data.detail === 'string' && data.detail ? data.detail : fallback
+  } catch (error) {
+    console.warn('Failed to parse JSON error payload:', error)
+    return fallback
   }
-  return response.status === 204 ? undefined as T : response.json()
+}
+
+export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...options,
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+  })
+  if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/auth/')) {
+      window.dispatchEvent(new Event('qwen-session-expired'))
+    }
+    throw new Error(await readErrorDetail(response))
+  }
+  return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
+}
+
+export function consumeSseBuffer(
+  buffer: string,
+  onEvent: (event: SseEvent) => void,
+): { rest: string; finished: boolean } {
+  let rest = buffer
+  let finished = false
+  let boundary: number
+  while ((boundary = rest.indexOf('\n\n')) !== -1) {
+    const block = rest.slice(0, boundary)
+    rest = rest.slice(boundary + 2)
+    const lines = block.split('\n')
+    const name = lines.find((line) => line.startsWith('event: '))?.slice(7)
+    const rawData = lines
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => line.slice(6))
+      .join('\n')
+    if (name && rawData && (name === 'meta' || name === 'token' || name === 'done' || name === 'error')) {
+      onEvent({ name, data: JSON.parse(rawData) } as SseEvent)
+      if (name === 'done' || name === 'error') finished = true
+    }
+  }
+  return { rest, finished }
 }
 
 export async function streamMessage(
   id: string,
   payload: { content: string; image: string | null; max_tokens: number },
   signal: AbortSignal,
-  onEvent: (name: string, data: any) => void,
-) {
+  onEvent: (event: SseEvent) => void,
+): Promise<void> {
   const response = await fetch(`/api/conversations/${id}/messages`, {
-    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal,
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
   })
   if (!response.ok) {
     if (response.status === 401) window.dispatchEvent(new Event('qwen-session-expired'))
-    const data = await response.json().catch(() => ({}))
-    throw new Error(typeof data.detail === 'string' ? data.detail : `请求失败（${response.status}）`)
+    throw new Error(await readErrorDetail(response))
   }
   if (!response.body) throw new Error('浏览器无法读取流式响应。')
   const reader = response.body.getReader()
@@ -111,17 +173,11 @@ export async function streamMessage(
     const { value, done } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
-    let boundary: number
-    while ((boundary = buffer.indexOf('\n\n')) !== -1) {
-      const block = buffer.slice(0, boundary)
-      buffer = buffer.slice(boundary + 2)
-      const name = block.split('\n').find(line => line.startsWith('event: '))?.slice(7)
-      const data = block.split('\n').filter(line => line.startsWith('data: ')).map(line => line.slice(6)).join('\n')
-      if (name && data) {
-        onEvent(name, JSON.parse(data))
-        if (name === 'done' || name === 'error') finished = true
-      }
-    }
+    const parsed = consumeSseBuffer(buffer, onEvent)
+    buffer = parsed.rest
+    if (parsed.finished) finished = true
   }
-  if (!finished && !signal.aborted) throw new Error('连接中断，已收到的内容会保留在历史对话中。')
+  if (!finished && !signal.aborted) {
+    throw new Error('连接中断，已收到的内容会保留在历史对话中。')
+  }
 }

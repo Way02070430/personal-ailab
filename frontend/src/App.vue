@@ -193,25 +193,25 @@ async function send() {
     attachment.value = null
     resizeInput()
     nearBottom.value = true
-    await streamMessage(id, { content, image: image?.data || null, max_tokens: maxTokens.value }, abort.signal, (name, data) => {
-      if (name === 'meta') {
+    await streamMessage(id, { content, image: image?.data || null, max_tokens: maxTokens.value }, abort.signal, (event) => {
+      if (event.name === 'meta') {
         receivedMeta = true
-        assistantId = data.assistant_id
-        if (selected.value === id) messages.value = data.conversation.messages
+        assistantId = event.data.assistant_id
+        if (selected.value === id) messages.value = event.data.conversation.messages || []
         const item = conversations.value.find(item => item.id === id)
-        if (item) { item.title = data.conversation.title; item.updated_at = data.conversation.updated_at }
+        if (item) { item.title = event.data.conversation.title; item.updated_at = event.data.conversation.updated_at }
         scrollBottom(true)
-      } else if (name === 'token') {
+      } else if (event.name === 'token') {
         if (selected.value === id) {
           pendingAssistantId = assistantId
-          pendingText += data.delta
+          pendingText += event.data.delta
           if (!renderTimer) renderTimer = setTimeout(() => { flushTokens(); scrollBottom() }, 120)
         }
-      } else if (name === 'done' || name === 'error') {
+      } else if (event.name === 'done' || event.name === 'error') {
         flushTokens()
         const index = messages.value.findIndex(item => item.id === assistantId)
-        if (selected.value === id && index >= 0) messages.value[index] = data.message
-        if (data.detail) notify(data.detail)
+        if (selected.value === id && index >= 0) messages.value[index] = event.data.message
+        if (event.data.detail) notify(event.data.detail)
         scrollBottom()
       }
     })

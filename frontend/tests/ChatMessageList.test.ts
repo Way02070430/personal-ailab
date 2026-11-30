@@ -1,7 +1,12 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ChatMessageList from '../src/components/ChatMessageList.vue'
+import { loadHighlighter } from '../src/markdown'
 import type { Message } from '../src/api'
+
+beforeAll(async () => {
+  await loadHighlighter()
+})
 
 afterEach(() => {
   vi.useRealTimers()

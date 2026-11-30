@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PanelLeft, MoreHorizontal, Pencil, Trash2, Download, CircleAlert } from '@lucide/vue'
-import type { User } from './api'
+import type { Conversation, User } from './api'
 import { isMacPlatform, shortcutList } from './shortcuts'
 import { useModelStatus } from './composables/useModelStatus'
 import { useChatSession } from './composables/useChatSession'
@@ -32,8 +32,8 @@ let statusTimer: ReturnType<typeof setInterval> | undefined
 
 const themeState = useTheme()
 const shortcutItems = computed(() => shortcutList(isMacPlatform()))
-const currentHolder = computed(() => session.current.value)
-const status = useModelStatus(currentHolder)
+const currentConversation = ref<Conversation | undefined>(undefined)
+const status = useModelStatus(currentConversation)
 
 function scrollBottom(force = false) {
   nextTick(() => {
@@ -66,6 +66,10 @@ const session = useChatSession({
     if (window.innerWidth <= 760) sidebarOpen.value = false
   },
 })
+
+watch(session.current, (value) => {
+  currentConversation.value = value
+}, { immediate: true })
 
 async function chooseImage(event: Event) {
   const input = event.target as HTMLInputElement
@@ -124,11 +128,22 @@ useShortcuts({
   escape: closeOverlays,
 })
 
-watch(sidebarOpen, (open) => {
-  document.body.style.overflow = open && window.innerWidth <= 760 ? 'hidden' : ''
-})
+function syncDrawerScrollLock() {
+  document.body.style.overflow = sidebarOpen.value && window.innerWidth <= 760 ? 'hidden' : ''
+}
+
+function preventWindowFileDrop(event: DragEvent) {
+  if (event.dataTransfer?.types?.includes('Files')) {
+    event.preventDefault()
+  }
+}
+
+watch(sidebarOpen, syncDrawerScrollLock)
 
 onMounted(async () => {
+  window.addEventListener('resize', syncDrawerScrollLock)
+  window.addEventListener('dragover', preventWindowFileDrop)
+  window.addEventListener('drop', preventWindowFileDrop)
   await Promise.allSettled([session.refreshList(), status.refreshStatus()])
   const previous = localStorage.getItem('qwen-conversation')
   if (previous && session.conversations.value.some((item) => item.id === previous)) {
@@ -139,6 +154,9 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   clearInterval(statusTimer)
+  window.removeEventListener('resize', syncDrawerScrollLock)
+  window.removeEventListener('dragover', preventWindowFileDrop)
+  window.removeEventListener('drop', preventWindowFileDrop)
   document.body.style.overflow = ''
   session.cleanup()
 })

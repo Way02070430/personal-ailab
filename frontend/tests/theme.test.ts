@@ -59,6 +59,29 @@ describe('theme helpers', () => {
     expect(document.documentElement.style.colorScheme).toBe('dark')
   })
 
+  test('applyTheme synchronizes meta theme-color for manual theme overrides', () => {
+    const lightMeta = document.createElement('meta')
+    lightMeta.name = 'theme-color'
+    lightMeta.content = '#f6f9f9'
+    lightMeta.setAttribute('media', '(prefers-color-scheme: light)')
+    const darkMeta = document.createElement('meta')
+    darkMeta.name = 'theme-color'
+    darkMeta.content = '#0f1615'
+    darkMeta.setAttribute('media', '(prefers-color-scheme: dark)')
+    document.head.append(lightMeta, darkMeta)
+
+    applyTheme(document.documentElement, 'dark')
+    const metasAfterDark = Array.from(document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
+    expect(metasAfterDark).toHaveLength(1)
+    expect(metasAfterDark[0].content).toBe('#0f1615')
+    expect(metasAfterDark[0].hasAttribute('media')).toBe(false)
+
+    applyTheme(document.documentElement, 'light')
+    expect(metasAfterDark[0].content).toBe('#f6f9f9')
+
+    metasAfterDark.forEach((m) => m.remove())
+  })
+
   test('initTheme initializes DOM before mount', () => {
     installMatchMedia(true)
     expect(initTheme(window)).toBe('dark')

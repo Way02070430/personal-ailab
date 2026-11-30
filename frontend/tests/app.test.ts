@@ -155,4 +155,41 @@ describe('App.vue', () => {
     wrapper.unmount()
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 })
   })
+
+  test('unlocks body scroll when viewport widens past 760px while drawer is open', async () => {
+    mockInitialFetches()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 480 })
+    const wrapper = mount(App, { props: { user: adminUser } })
+    await flushPromises()
+
+    await wrapper.find('.sidebar-toggle').trigger('click')
+    await flushPromises()
+    expect(document.body.style.overflow).toBe('hidden')
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
+    window.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(document.body.style.overflow).toBe('')
+
+    wrapper.unmount()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 })
+  })
+
+  test('prevents default browser navigation when dropping files outside composer', async () => {
+    mockInitialFetches()
+    const wrapper = mount(App, { props: { user: adminUser } })
+    await flushPromises()
+
+    const dropEvent = new Event('drop', { cancelable: true }) as DragEvent
+    Object.defineProperty(dropEvent, 'dataTransfer', { value: { types: ['Files'] } })
+    window.dispatchEvent(dropEvent)
+    expect(dropEvent.defaultPrevented).toBe(true)
+
+    const dragOverEvent = new Event('dragover', { cancelable: true }) as DragEvent
+    Object.defineProperty(dragOverEvent, 'dataTransfer', { value: { types: ['Files'] } })
+    window.dispatchEvent(dragOverEvent)
+    expect(dragOverEvent.defaultPrevented).toBe(true)
+
+    wrapper.unmount()
+  })
 })

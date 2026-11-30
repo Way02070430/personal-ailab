@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import type { ComputedRef } from 'vue'
+import type { Ref } from 'vue'
 import { api } from '../api'
 import type { Conversation, ModelStatus, Provider } from '../api'
 
@@ -20,7 +20,7 @@ function initStoredMaxTokens(): number {
   return initial
 }
 
-export function useModelStatus(current: ComputedRef<Conversation | undefined>) {
+export function useModelStatus(current: Ref<Conversation | undefined>) {
   const provider = ref<Provider>(localStorage.getItem('qwen-provider') === 'cloud' ? 'cloud' : 'local')
   const model = ref<ModelStatus | null>(null)
   const maxTokens = ref<number>(initStoredMaxTokens())

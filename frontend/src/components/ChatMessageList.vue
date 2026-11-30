@@ -4,7 +4,7 @@ import {
   LoaderCircle, CircleAlert, Image as ImageIcon,
 } from '@lucide/vue'
 import { BRAND_EYEBROW } from '../brand'
-import { renderMarkdown } from '../markdown'
+import { highlighterReady, renderMarkdown } from '../markdown'
 import type { Message, ModelStatus, Provider } from '../api'
 import BrandMark from './BrandMark.vue'
 
@@ -22,6 +22,12 @@ const emit = defineEmits<{
   copy: [message: Message]
   notify: [text: string]
 }>()
+
+function renderMessage(message: Message): string {
+  // Touch reactive ref so completed code blocks re-render once the lazy highlighter chunk loads.
+  void highlighterReady.value
+  return renderMarkdown(message.content, { highlight: message.status !== 'streaming' })
+}
 
 async function onMarkdownClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null
@@ -110,7 +116,7 @@ async function onMarkdownClick(event: MouseEvent) {
             v-if="message.content"
             class="markdown"
             :class="{ streaming: message.status === 'streaming' }"
-            v-html="renderMarkdown(message.content, { highlight: message.status !== 'streaming' })"
+            v-html="renderMessage(message)"
           ></div>
           <div v-else-if="message.status === 'streaming'" class="thinking-dots" aria-label="正在等待回答"><i></i><i></i><i></i></div>
           <p v-if="message.status === 'error'" class="message-error"><CircleAlert :size="16" />{{ message.error || '生成失败，请重试。' }}</p>

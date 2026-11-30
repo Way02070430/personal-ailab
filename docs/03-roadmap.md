@@ -1,6 +1,6 @@
 # 03 交付路线图与原子任务清单
 
-> 状态：待用户 Review 确认  
+> 状态：T01–T14 及 Phase 3/4 已审批；Phase 2B（T14a–T14z）为 2026-11-30 新增，待用户 Review 确认  
 > 依据文档：[01-requirements.md](01-requirements.md)、[02-architecture.md](02-architecture.md)  
 > 执行纪律：阶段三每轮**仅完成 1 个原子任务**；严格遵守 Red → Green → Refactor；每个任务改动文件 **≤ 3 个**且独立可测；完成后提供 Conventional Commits 建议并等待确认。
 
@@ -12,6 +12,7 @@
 | --- | --- | --- | --- |
 | Phase 1：后端重构（`backend/`） | T01 ~ T06 | 拆分 `auth.py` 与 `app.py` 为扁平模块、修复静默吞异常、补强单测 | AC-2、AC-6 |
 | Phase 2：前端重构（`frontend/`） | T07 ~ T14 | 引入 Vitest、强类型 `api.ts`、拆分 `App.vue`、格式化 CSS、补强单测 | AC-3、AC-4、AC-6 |
+| Phase 2B：前端美化（`frontend/`） | T14a ~ T14z | 主题与设计令牌、AI Lab 品牌、布局与手机端、代码高亮与复制、粘贴/拖拽图片、统一弹窗、快捷键、登录页 | AC-8 ~ AC-12 |
 | Phase 3：脚本重构（`scripts/`） | T15 ~ T22 | 抽取共享进程停止模块、拆分超长 `main()`、补入口保护与脚本单测 | AC-5、AC-6 |
 | Phase 4：CUDA 与终验（`labs/`） | T23 ~ T24 | 拆分 `access.cu` 主函数、`nvcc` 编译校验、全仓门禁复验与经验沉淀 | AC-1 ~ AC-7 |
 
@@ -21,32 +22,32 @@
 
 > 后端测试统一在 WSL venv 执行：`"$HOME/.venvs/personal-qwen/bin/python" -m pytest backend/tests -q`
 
-- [ ] **T01：拆分 `backend/auth_store.py` 并保持 `backend/auth.py` 兼容导出**
+- [x] **T01：拆分 `backend/auth_store.py` 并保持 `backend/auth.py` 兼容导出**
   - **改动文件（3）**：`backend/auth_store.py`（新建）、`backend/auth.py`（修改）、`backend/tests/test_refactor_units.py`（新建）
   - **TDD 闭环**：先在 `test_refactor_units.py` 编写针对 `backend.auth_store` 的失败单测（密码哈希/校验、短密码拒收、限速与会话撤销）确认 Red → 抽取 `AuthStore` 及密码工具函数（每函数 ≤ 50 行）并在 `backend/auth.py` re-export 实现 Green → 运行全量 `pytest` 确认无回归。
   - **建议 Commit**：`refactor(auth): extract auth_store module with unit tests`
 
-- [ ] **T02：拆分 `backend/auth_middleware.py` 并精简 `auth_router`**
+- [x] **T02：拆分 `backend/auth_middleware.py` 并精简 `auth_router`**
   - **改动文件（3）**：`backend/auth_middleware.py`（新建）、`backend/auth.py`（修改）、`backend/tests/test_refactor_units.py`（修改）
   - **TDD 闭环**：先补充针对 `backend.auth_middleware.AuthMiddleware` 的失败单测（跨站 Origin 拦截、非 JSON 写请求 415、安全头注入）确认 Red → 拆分 `AuthMiddleware`（拆为 ≤ 50 行子方法）并精简 `auth_router`（≤ 50 行）实现 Green → 全量 `pytest` 通过。
   - **建议 Commit**：`refactor(auth): extract auth_middleware and simplify auth_router`
 
-- [ ] **T03：拆分 `backend/media.py`（图片校验落盘、提示词与视觉问答判定）**
+- [x] **T03：拆分 `backend/media.py`（图片校验落盘、提示词与视觉问答判定）**
   - **改动文件（3）**：`backend/media.py`（新建）、`backend/app.py`（修改）、`backend/tests/test_refactor_units.py`（修改）
   - **TDD 闭环**：先编写针对 `backend.media` 的失败单测（合法/非法 Data URI、视觉能力直答正则匹配本地与云端分支、历史消息组装）确认 Red → 抽取 `save_image`、`build_system_prompt`、`model_messages`、`match_vision_capability_reply`（每函数 ≤ 50 行）并在 `app.py` 保留兼容导出 → 全量 `pytest` 通过。
   - **建议 Commit**：`refactor(backend): extract media and prompt helpers`
 
-- [ ] **T04：拆分 `backend/runtime.py` 并消除本地探测静默吞异常**
+- [x] **T04：拆分 `backend/runtime.py` 并消除本地探测静默吞异常**
   - **改动文件（3）**：`backend/runtime.py`（新建）、`backend/app.py`（修改）、`backend/tests/test_refactor_units.py`（修改）
   - **TDD 闭环**：先编写失败单测断言本地 `/health` 探测异常时记录 `personal_qwen.runtime` 的 `WARNING` 日志并降级返回 `online=False`，以及云端成员输出上限裁剪与连接探测 → 实现 `backend/runtime.py` 替换原 `app.py` L217 空 `except: pass` → 全量 `pytest` 通过。
   - **建议 Commit**：`refactor(backend): extract runtime probes and log degraded status errors`
 
-- [ ] **T05：拆分 `backend/generation.py`（`GenerationManager` 流式生成与并发控制）**
+- [x] **T05：拆分 `backend/generation.py`（`GenerationManager` 流式生成与并发控制）**
   - **改动文件（3）**：`backend/generation.py`（新建）、`backend/app.py`（修改）、`backend/tests/test_refactor_units.py`（修改）
   - **TDD 闭环**：先编写针对 `backend.generation` 的失败单测（`sse_event` 编码、指标构造、错误日志输出与管理器取消流程）确认 Red → 将原 `chat`（162 行）与 `run_generation`（95 行）拆分为 `GenerationManager` 内单职责方法（均 ≤ 50 行）并在 `app.py` 接入 → 全量 `pytest` 通过。
   - **建议 Commit**：`refactor(backend): extract GenerationManager streaming service`
 
-- [ ] **T06：拆分 `backend/routes.py` 并精简 `backend/app.py` 应用工厂**
+- [x] **T06：拆分 `backend/routes.py` 并精简 `backend/app.py` 应用工厂**
   - **改动文件（3）**：`backend/routes.py`（新建）、`backend/app.py`（修改）、`backend/tests/test_refactor_units.py`（修改）
   - **TDD 闭环**：先编写针对 `backend.routes.create_api_router` 及后端全模块 AST 质量门禁（每函数 ≤ 50 行、零空 `except: pass`）的失败测试确认 Red → 抽出路由至 `backend/routes.py` 并将 `create_app` 精简至 ≤ 50 行 → 全量 `pytest` 通过。
   - **建议 Commit**：`refactor(backend): extract api router and slim create_app factory`
@@ -58,7 +59,7 @@
 > 前端校验统一在 `frontend/` 执行：`npm test` 与 `npm run build`
 
 - [ ] **T07：引入已审批的前端 Vitest 测试开发依赖与配置**
-  - **改动文件（3）**：`frontend/package.json`（修改，添加 `vitest`、`happy-dom`、`@vue/test-utils` 至 `devDependencies`）、`frontend/package-lock.json`（由 `npm install` 更新）、`frontend/vitest.config.ts`（新建）
+  - **改动文件（3）**：`frontend/package.json`（修改，以精确版本添加 `vitest@5.1.2`、`happy-dom@21.0.4`、`@vue/test-utils@2.6.0` 至 `devDependencies`）、`frontend/package-lock.json`（由 `npm install` 更新）、`frontend/vitest.config.ts`（新建）
   - **验证闭环**：校验与 `vite@8.4.0` 兼容安装无冲突；执行既有 `npm test`、`npx vitest --version` 与 `npm run build` 全部通过。
   - **建议 Commit**：`chore(frontend): configure vitest and happy-dom test tooling`
 
@@ -96,6 +97,160 @@
   - **改动文件（2）**：`frontend/src/style.css`（修改）、`frontend/src/auth.css`（修改）
   - **验证闭环**：将压缩单行 CSS 还原为标准多行可读格式（确认无超长多规则压缩行，并对比所有选择器/声明无丢失），执行 `npm test && npm run build` 验证构建通过。
   - **建议 Commit**：`style(frontend): format compressed style.css and auth.css for readability`
+  - **附加动作**：记录本任务完成时 `npm run build` 输出的 JS gzip 总量，写入任务汇报，作为 NFR-6 体积基线。
+
+---
+
+## Phase 2B：前端视觉美化与体验增强（`frontend/`，FR-7）
+
+> 前置：T07–T14 全部完成且 `npm test && npm run build` 全绿。
+> 校验命令：Windows PowerShell 下 `frontend/` 目录执行 `npm test` 与 `npm run build`（Node.js 仅装在 Windows 侧）。
+> 样式迁移方式：`style.css` 顶部逐步加入 `@import './styles/*.css'`，每个任务把一个区域的旧规则从 `style.css` 移出、改用令牌重写；`T14z` 完成后 `style.css` 只剩 `@import`。`styleTokens.test.ts` 自动扫描 `styles/` 下所有新文件，未迁移文件用一份只减不增的“待迁移清单”豁免。
+> 纯样式任务以 `npm test && npm run build` 及静态扫描为验证闭环；含逻辑的任务严格执行 Red → Green → Refactor。
+
+### 2B-1 主题与令牌基础
+
+- [ ] **T14a：主题纯函数 `theme.ts`**
+  - **改动文件（2）**：`frontend/src/theme.ts`（新建）、`frontend/tests/theme.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试覆盖 `readThemePreference`（缺失/非法值回退 `system`）、`writeThemePreference`、`resolveTheme` 四种组合、`applyTheme` 设置 `data-theme` 与 `color-scheme` → 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): add theme preference helpers`
+
+- [ ] **T14b：`useTheme` 组合函数与挂载前初始化**
+  - **改动文件（3）**：`frontend/src/composables/useTheme.ts`（新建）、`frontend/src/main.ts`（修改，挂载前调用 `initTheme(window)`）、`frontend/tests/theme.test.ts`（修改，只追加用例）
+  - **TDD 闭环**：先追加失败用例：`setPreference` 持久化并更新 `<html data-theme>`、跟随系统时模拟 `matchMedia` change 事件后主题随之切换、作用域销毁后移除监听、`initTheme` 返回解析结果 → 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): add useTheme composable and early theme init`
+
+- [ ] **T14c：设计令牌 `tokens.css` 与令牌静态门禁**
+  - **改动文件（3）**：`frontend/tests/styleTokens.test.ts`（新建）、`frontend/src/styles/tokens.css`（新建）、`frontend/src/style.css`（修改，顶部加入 `@import './styles/tokens.css'`）
+  - **TDD 闭环**：先写失败测试：`tokens.css` 在 `:root`、`:root[data-theme='dark']`、`@media (prefers-color-scheme: dark)` 三处都定义 §4.5.3 规定的全部必需令牌；`styles/` 下除 `tokens.css` 外无十六进制色值；待迁移清单初始为 `['auth.css']`（`style.css` 位于 `styles/` 外，在 T14z 单独断言）→ 编写令牌（含旧变量别名，浅色取值与现状一致，零视觉变化）→ 全量绿灯。
+  - **建议 Commit**：`style(frontend): introduce design tokens with light and dark themes`
+
+- [ ] **T14d：基础样式层 `base.css`**
+  - **改动文件（2）**：`frontend/src/styles/base.css`（新建）、`frontend/src/style.css`（修改，移出 reset/排版/通用按钮输入规则）
+  - **验证闭环**：reset、排版、`:focus-visible` 焦点环、滚动条、`prefers-reduced-motion`、通用按钮/输入框全部用令牌编写；`styleTokens.test.ts` 自动覆盖新文件；`npm test && npm run build` 通过。
+  - **建议 Commit**：`style(frontend): add tokenized base layer with focus and motion rules`
+
+### 2B-2 品牌、布局与头像菜单
+
+- [ ] **T14e：品牌常量与 `BrandMark` 组件**
+  - **改动文件（3）**：`frontend/src/brand.ts`（新建）、`frontend/src/components/BrandMark.vue`（新建）、`frontend/tests/BrandMark.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试：渲染文字为 `BRAND_NAME`（`AI Lab`）、`withText=false` 时只有图形且有 `aria-label`、`size` 映射到对应 class → 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): add AI Lab brand constants and BrandMark`
+
+- [ ] **T14f：布局样式 `layout.css` 与侧边栏品牌更新**
+  - **改动文件（3）**：`frontend/src/styles/layout.css`（新建）、`frontend/src/style.css`（修改）、`frontend/src/components/ChatSidebar.vue`（修改，品牌区改用 `BrandMark`）
+  - **验证闭环**：workspace/侧边栏/顶栏按 §4.5.6 三档断点重写，含 `100dvh`、安全区、手机端抽屉与遮罩、40px 命中区域、`@media (hover: hover)`；`npm test && npm run build` 通过。
+  - **建议 Commit**：`style(frontend): redesign layout with responsive drawer and AI Lab brand`
+
+- [ ] **T14g：`UserMenu` 与 `ThemeSwitch` 组件**
+  - **改动文件（3）**：`frontend/src/components/UserMenu.vue`（新建）、`frontend/src/components/ThemeSwitch.vue`（新建）、`frontend/tests/UserMenu.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试：仅管理员可见“账号管理”；点击各项分别触发 `open-accounts`/`password`/`logout`/`open-shortcuts`；`ThemeSwitch` 为 `role="radiogroup"`，选中项 `aria-checked="true"`，点击触发 `update:theme`；`Escape` 与点击外部关闭菜单 → 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): add user menu with theme switch`
+
+- [ ] **T14h：接入头像菜单、主题与手机端滚动锁定**
+  - **改动文件（3）**：`frontend/src/components/ChatSidebar.vue`（修改，账号按钮区换成 `UserMenu`）、`frontend/src/App.vue`（修改，接入 `useTheme`；手机端抽屉打开时锁定 `body` 滚动，关闭/卸载时恢复）、`frontend/tests/app.test.ts`（修改，只追加用例）
+  - **TDD 闭环**：先追加失败用例：从侧边栏切换主题后 `<html data-theme>` 更新；窄屏打开抽屉时 `body` 不可滚动，关闭后恢复；`logout`/`password` 事件仍经 `App` 向 `AuthGate` 透传（接口不变）→ 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): wire user menu, theme switching, and drawer scroll lock`
+
+### 2B-3 消息区、Markdown 与代码块
+
+- [ ] **T14i：消息区样式 `chat.css` 与助手头像品牌更新**
+  - **改动文件（3）**：`frontend/src/styles/chat.css`（新建）、`frontend/src/style.css`（修改）、`frontend/src/components/ChatMessageList.vue`（修改，欢迎页标识与助手头像改用 `BrandMark`）
+  - **验证闭环**：欢迎页、快捷卡片、用户气泡、助手回答、指标底栏、加载与思考动画用令牌重写，限制最大阅读宽度；`npm test && npm run build` 通过。
+  - **建议 Commit**：`style(frontend): polish welcome screen and message layout`
+
+- [ ] **T14j：引入 `highlight.js@11.12.0`**
+  - **改动文件（2）**：`frontend/package.json`（修改，`dependencies` 精确版本）、`frontend/package-lock.json`（由 `npm install` 更新）
+  - **验证闭环**：安装无 peer 冲突；`npm test && npm run build` 通过（此时尚未导入，产物体积不变）。
+  - **建议 Commit**：`build(frontend): add highlight.js for code block highlighting`
+
+- [ ] **T14k：代码高亮封装 `highlight.ts`**
+  - **改动文件（2）**：`frontend/src/highlight.ts`（新建）、`frontend/tests/highlight.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试：已注册语言输出含 `hljs-` token 的 HTML；语言别名（`py`、`ts`、`sh`）可识别；未知/缺省语言返回转义后纯文本且 `language` 为 `text`；输入中的 `<script>` 被转义 → 实现（只用 `lib/core` + 按需注册，不开自动检测）→ 全量绿灯。
+  - **建议 Commit**：`feat(frontend): add highlight.js core wrapper with curated languages`
+
+- [ ] **T14l：Markdown 代码块渲染器**
+  - **改动文件（2）**：`frontend/src/markdown.ts`（修改）、`frontend/tests/markdownCode.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试：代码块输出 §4.5.4 规定结构（语言标签 + `data-code-copy` 按钮 + `pre > code`）；`highlight: false` 时不含 `hljs-` token、`true` 时含；同一内容两种模式缓存互不串用；代码块内 `onerror=` 等事件属性和 `<script>` 仍被清洗；KaTeX 公式不受影响 → 实现（`renderMarkdown` 第二参数可选，DOMPurify 配置不放宽）→ 全量绿灯，`markdown.test.ts` 既有断言不改。
+  - **建议 Commit**：`feat(frontend): render code blocks with language label, copy button, and highlighting`
+
+- [ ] **T14m：Markdown 与代码块样式**
+  - **改动文件（3）**：`frontend/src/styles/markdown.css`（新建）、`frontend/src/styles/code.css`（新建）、`frontend/src/style.css`（修改）
+  - **验证闭环**：标题/列表/引用/表格/行内代码/链接/分割线及 KaTeX 深色适配；代码块标题栏、复制按钮、亮暗两套 `--hl-*` 配色、横向滚动；`npm test && npm run build` 通过。
+  - **建议 Commit**：`style(frontend): style markdown content and highlighted code blocks`
+
+- [ ] **T14n：代码块复制交互与流式高亮开关**
+  - **改动文件（2）**：`frontend/src/components/ChatMessageList.vue`（修改）、`frontend/tests/ChatMessageList.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试：点击 `[data-code-copy]` 把对应代码的 `textContent` 写入剪贴板（桩替身 `navigator.clipboard`），按钮文案变为“已复制”并在 1.8s 后恢复（假定时器）；剪贴板失败时触发提示而非静默；`streaming` 消息以 `highlight: false` 渲染，完成后以 `true` 渲染 → 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): add code copy delegation and defer highlighting while streaming`
+
+### 2B-4 输入区与图片附件
+
+- [ ] **T14o：图片附件模块 `attachments.ts`**
+  - **改动文件（2）**：`frontend/src/attachments.ts`（新建）、`frontend/tests/attachments.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试：PNG/JPEG/WebP 通过、其他类型返回“请选择 PNG、JPEG 或 WebP 图片。”、超过 6MB 返回“图片请控制在 6MB 以内。”（文案与现状一致）；`readImageFile` 成功返回 Data URL、失败 reject 明确错误；`firstImageFromTransfer` 从剪贴板/拖拽数据中取第一张图片、无图片返回 `null` → 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): extract shared image attachment validation`
+
+- [ ] **T14p：输入区样式与粘贴/拖拽**
+  - **改动文件（3）**：`frontend/src/styles/composer.css`（新建）、`frontend/src/style.css`（修改）、`frontend/src/components/ChatComposer.vue`（修改，`paste`/`dragover`/`drop` 处理，拖拽悬停态，统一触发 `attach-file`）
+  - **验证闭环**：输入区聚焦态、附件卡片、提示条、发送/停止状态过渡、拖拽高亮；手机端贴底与 16px 字号；`npm test && npm run build` 通过（交互逻辑在 T14q 由测试锁定）。
+  - **建议 Commit**：`feat(frontend): polish composer and support paste and drag-drop images`
+
+- [ ] **T14q：统一附件入口**
+  - **改动文件（3）**：`frontend/src/composables/useChatSession.ts`（修改，图片校验委托给 `attachments.ts`）、`frontend/src/App.vue`（修改，处理 `attach-file`）、`frontend/tests/app.test.ts`（修改，只追加用例）
+  - **TDD 闭环**：先追加失败用例：在输入区派发带图片的 `paste`/`drop` 事件后出现附件预览；非法类型/超大图片弹出提示且不生成附件；模型不支持识图时附件按钮禁用且提示保留 → 实现 → 全量绿灯，`useChatSession.test.ts` 既有断言不改。
+  - **建议 Commit**：`refactor(frontend): route all image attachments through shared validator`
+
+### 2B-5 弹窗统一
+
+- [ ] **T14r：统一弹窗外壳 `ModalShell`**
+  - **改动文件（2）**：`frontend/src/components/ModalShell.vue`（新建）、`frontend/tests/ModalShell.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试：`role="dialog"` + `aria-modal` + `aria-labelledby`；打开时焦点进入第一个可交互元素，关闭后焦点归还触发元素；点击遮罩与关闭按钮触发 `close`，点击内容区不触发；`footer` 插槽渲染 → 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): add accessible ModalShell component`
+
+- [ ] **T14s：浮层样式 `overlays.css`**
+  - **改动文件（2）**：`frontend/src/styles/overlays.css`（新建）、`frontend/src/style.css`（修改）
+  - **验证闭环**：弹窗、手机端底部面板、下拉菜单、头像菜单、Toast 及进出场动效用令牌重写；`npm test && npm run build` 通过。
+  - **建议 Commit**：`style(frontend): unify dialogs, menus, sheets, and toasts`
+
+- [ ] **T14t：模型设置、账号管理与确认框接入 `ModalShell`**
+  - **改动文件（3）**：`frontend/src/ProviderSettings.vue`（修改）、`frontend/src/AccountManager.vue`（修改）、`frontend/src/App.vue`（修改，去掉外层 `.modal-overlay` 包裹，重命名/删除确认改用 `ModalShell`）
+  - **验证闭环**：三个弹窗业务逻辑与 API 调用不变；`app.test.ts` 中既有 `Escape` 关闭弹窗等用例不改断言并通过；`npm test && npm run build` 通过。
+  - **建议 Commit**：`refactor(frontend): host settings, accounts, and confirm dialogs in ModalShell`
+
+### 2B-6 快捷键
+
+- [ ] **T14u：快捷键解析 `shortcuts.ts`**
+  - **改动文件（2）**：`frontend/src/shortcuts.ts`（新建）、`frontend/tests/shortcuts.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试：Win `Ctrl+K`/Mac `⌘K` → `focus-search`；`Ctrl/⌘+Shift+O` → `new-chat`；`Ctrl/⌘+/` → `toggle-help`；`Escape` → `escape`；`isComposing` 时一律 `null`；Mac 下 `Ctrl+K` 不触发；`shortcutList` 按平台给出按键显示 → 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): add keyboard shortcut resolver`
+
+- [ ] **T14v：`useShortcuts` 与快捷键帮助面板**
+  - **改动文件（3）**：`frontend/src/composables/useShortcuts.ts`（新建）、`frontend/src/components/ShortcutHelp.vue`（新建，基于 `ModalShell`）、`frontend/tests/useShortcuts.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试：命中快捷键时调用对应处理函数并 `preventDefault`；未注册动作不拦截默认行为；作用域销毁后移除监听；帮助面板列出 `shortcutList` 全部条目 → 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): add shortcut composable and help panel`
+
+- [ ] **T14w：在应用中接入快捷键**
+  - **改动文件（3）**：`frontend/src/App.vue`（修改，用 `useShortcuts` 取代原 `Escape` 监听并接入帮助面板）、`frontend/src/components/ChatSidebar.vue`（修改，暴露 `focusSearch()`，窄屏下先打开抽屉再聚焦）、`frontend/tests/app.test.ts`（修改，只追加用例）
+  - **TDD 闭环**：先追加失败用例：`Ctrl+K` 聚焦搜索框；`Ctrl+Shift+O` 新建对话；`Ctrl+/` 开关帮助面板；既有 `Escape` 用例继续通过 → 实现 → 全量绿灯。
+  - **建议 Commit**：`feat(frontend): wire global keyboard shortcuts`
+
+### 2B-7 登录页与收尾
+
+- [ ] **T14x：登录/改密页美化**
+  - **改动文件（3）**：`frontend/src/auth.css`（修改，改用令牌）、`frontend/src/AuthGate.vue`（修改，套用 `BrandMark` 与统一表单样式，鉴权逻辑与对外接口不变）、`frontend/tests/styleTokens.test.ts`（修改，从待迁移清单移除 `auth.css`，只收紧不放宽）
+  - **验证闭环**：`styleTokens.test.ts` 先因 `auth.css` 仍有十六进制色值而失败（Red）→ 改写样式后通过；`npm test && npm run build` 通过。
+  - **建议 Commit**：`style(frontend): redesign sign-in and password screens with tokens`
+
+- [ ] **T14y：品牌更名收尾与源码扫描**
+  - **改动文件（2）**：`frontend/index.html`（修改，`<title>` 改为 `AI Lab · 个人 AI 空间`，`theme-color` 亮/暗双值）、`frontend/tests/brand.test.ts`（新建）
+  - **TDD 闭环**：先写 AC-8 源码扫描测试（`src/**/*.{ts,vue,css}` 与 `index.html` 不含旧品牌文案；`Qwen3.5-9B` 仍存在），确认因 `index.html` 旧标题而失败 → 修改 → 全量绿灯。
+  - **建议 Commit**：`chore(frontend): complete AI Lab rebrand`
+
+- [ ] **T14z：样式入口收尾、移除旧变量别名与 FR-7 终验**
+  - **改动文件（3）**：`frontend/src/style.css`（修改，只剩 `@import`）、`frontend/src/styles/tokens.css`（修改，删除 `--accent`/`--text`/`--muted`/`--line` 旧别名）、`frontend/tests/styleTokens.test.ts`（修改，追加断言：`style.css` 仅含 `@import`；全仓样式不再引用旧别名）
+  - **TDD 闭环**：先追加失败断言 → 清理 → `npm test && npm run build` 全绿；复核 AC-6（函数 ≤ 50 行、零空 `catch`）、AC-11（FR-7 新增有效用例 ≥ 15）、NFR-6（JS gzip 相对 T14 基线增量 ≤ 60 KB）并在汇报中列出实测数值。
+  - **建议 Commit**：`style(frontend): finalize style entry and retire legacy token aliases`
 
 ---
 

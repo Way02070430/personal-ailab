@@ -1,6 +1,6 @@
 # 01 需求规格说明书（SDD + TDD 规范化与全仓代码整理）
 
-> 状态：待用户 Review 确认  
+> 状态：已审批（FR-7 及 NFR-3/NFR-6、AC-8 ~ AC-12 为 2026-11-30 需求变更，已于同日审批）  
 > 适用项目：`personal-qwen`  
 > 参考既有专题文档（全部保留，不删除）：`README.md`、`PROGRESS.md`、`docs/platform.md`、`docs/accounts.md`、`docs/cloud-models.md`、`docs/ecs-deployment.md`、`docs/qwen3.5-9b.md`、`docs/local-runtime.md`、`docs/migration-checklist.md`、`docs/performance-learning.md`
 
@@ -13,6 +13,7 @@
 本次需求的目标是：
 1. 建立项目级 SDD + TDD 规则体系（根目录 `GEMINI.md` + `.agents/rules/*.md`），让后续所有演进自动受规范约束。
 2. 在**严格保持既有外部 API 契约、SQLite 表结构、脚本 CLI 入口及运行行为零破坏**的前提下，对全仓代码（`backend/`、`frontend/`、`scripts/`、`labs/cuda-memory/`）进行系统性结构整理与测试补强。
+3. **（2026-11-30 需求变更新增）** 在前端无视觉变化的结构重构（FR-3）完成并由测试锁定之后，单独开展**前端视觉美化与体验增强**（FR-7）：品牌更名为 **AI Lab**，在保留现有浅色、青绿主色调设计方向的基础上统一打磨全部界面（聊天主界面、登录/改密、模型设置、账号管理），新增深色模式、移动端专项适配与若干纯前端交互增强。
 
 ---
 
@@ -26,7 +27,9 @@
 - **CUDA 学习实验**：`labs/cuda-memory/access.cu`（保持与 `scripts/run-cuda-memory.sh` 及既有 JSON 输出兼容）。
 
 ### 2.2 排除范围（Out-of-Scope）
-- 新增未审批的业务功能（如公网 ICP 备案号前端展示、RAG 文档检索、多用户压测扩展、llama.cpp/GGML 内核改动）。
+- 新增未审批的业务功能（如公网 ICP 备案号前端展示、RAG 文档检索、多用户压测扩展、llama.cpp/GGML 内核改动）。FR-7 明确列出的纯前端体验增强除外。
+- 任何需要新增或修改后端 API 才能实现的前端功能（如“重新生成回答”“编辑已发送消息”需删除/替换历史消息，现有 API 不支持），本轮不做，已确认列入后续迭代单独立项。
+- 模型名称（如 `Qwen3.5-9B`）属于模型标识而非品牌，不随品牌更名修改。
 - 修改 `third_party/llama.cpp/` 上游仓库或 `models/` 权重文件。
 - 删除既有 `docs/*.md` 专题文档、`PROGRESS.md` 或 `reports/` 历史验收报告。
 
@@ -83,13 +86,42 @@
 ### FR-6 既有文档保护与交叉引用
 - 保留 `docs/` 下全部既有 8 篇专题文档及根目录 `PROGRESS.md` 不删除；仅在需要处补充指向 SDD 文档或新测试命令的参考链接，不篡改历史实测记录。
 
+### FR-7 前端视觉美化与体验增强（`frontend/`，2026-11-30 需求变更新增）
+
+> 前置条件：FR-3（T07–T14）全部完成且测试全绿。FR-7 在新的原子任务中执行，与无视觉变化的结构重构分开提交，便于定位回归。
+
+- **FR-7.1 品牌更名**：界面可见品牌由 “Qwen Lab / QwenLab” 统一更名为 **“AI Lab”**，覆盖侧边栏品牌区、欢迎页标识、登录页、`index.html` 的 `<title>` 与图标标识；聊天助手头像改为中性的 AI Lab 标识。模型名称文案（`Qwen3.5-9B`、云端 `model_id`）保持不变。
+- **FR-7.2 设计令牌（Design Tokens）体系**：在 CSS 自定义属性中统一定义颜色（主色、语义色：成功/警告/危险/信息）、中性色阶、字号阶梯、间距阶梯、圆角、阴影、动效时长与缓动；全部组件样式改用令牌引用，消除散落的硬编码色值（允许 KaTeX 等第三方样式例外）。
+- **FR-7.3 方向 A：保留现有风格的细节打磨**：保持浅色基调与青绿主色（`--accent` 色系），优化以下方面：
+  - 侧边栏：会话列表悬停/选中态、分组标题层级、模型状态卡片、底部账号区（账号操作收纳为头像菜单）。
+  - 消息区：用户气泡与助手回答的排版层级、行高与最大阅读宽度；Markdown 元素（标题、列表、引用、表格、行内代码、分割线、链接）统一样式。
+  - 代码块：带语言标签的标题栏、**一键复制按钮**、语法高亮（亮/暗两套配色）、横向滚动不撑破布局。
+  - 输入区：聚焦态、附件预览卡片、发送/停止按钮状态过渡。
+  - 统一的按钮、输入框、下拉菜单、弹窗、Toast 组件外观与过渡动效；尊重 `prefers-reduced-motion`。
+- **FR-7.4 全部界面统一**：`AuthGate.vue`（登录、强制改密、修改密码）、`ProviderSettings.vue`（模型设置）、`AccountManager.vue`（账号管理）、重命名/删除确认弹窗与聊天主界面使用同一套令牌与组件样式。
+- **FR-7.5 深色模式**：提供“浅色 / 深色 / 跟随系统”三态主题，默认跟随系统（`prefers-color-scheme`）；用户选择持久化到 `localStorage` 键 `ai-lab-theme`；首屏加载前应用主题，避免亮暗闪烁；Markdown、KaTeX 公式、代码高亮、图片预览在深色下均可读。
+- **FR-7.6 移动端专项适配**：
+  - 断点：`≤ 760px` 为手机布局（沿用现有断点），`761–1080px` 为平板布局。
+  - 侧边栏在手机端为带遮罩的抽屉，支持点击遮罩/`Escape` 关闭，打开时锁定背景滚动。
+  - 使用 `100dvh` 与 `env(safe-area-inset-*)` 适配刘海屏与底部手势条；输入区贴底且不被软键盘遮挡。
+  - 输入框字号 ≥ 16px（避免 iOS 聚焦自动放大），可点击区域 ≥ 40×40px。
+  - 弹窗在手机端以底部面板或全宽方式展示；表格与代码块可横向滚动。
+- **FR-7.7 纯前端交互增强**（均不需要新增或修改后端 API）：
+  1. 代码块复制按钮（见 FR-7.3），复制成功显示“已复制”反馈。
+  2. 图片附件支持**粘贴**（剪贴板图片）与**拖拽**上传，沿用既有 PNG/JPEG/WebP ≤ 6MB 校验与“模型不支持识图”提示。
+  3. 键盘快捷键：`Ctrl/⌘ + K` 聚焦会话搜索，`Ctrl/⌘ + Shift + O` 新建对话，`Ctrl/⌘ + /` 打开快捷键帮助面板，`Escape` 关闭弹窗/菜单（沿用）；快捷键帮助面板列出全部快捷键。
+  4. 主题切换入口（头像菜单内）。
+- **FR-7.8 可访问性**：正文文字与背景对比度满足 WCAG AA（≥ 4.5:1），交互元素有可见的 `:focus-visible` 焦点环；图标按钮保留 `aria-label`；弹窗保留焦点进入与关闭后焦点归还（沿用现有行为）。
+- **FR-7.9 行为与契约不变**：FR-7 只改视觉与上述增强交互，不改变 `/api/*` 调用、SSE 处理、DOMPurify 清洗配置、`AuthGate` ↔ `App` 组件接口及既有 `localStorage` 键（`qwen-provider`、`qwen-max-tokens`、`qwen-local-max-tokens`、`qwen-cloud-max-tokens`、`qwen-budget-version`、`qwen-conversation`）的含义与键名。
+
 ---
 
 ## 5. 非功能需求（NFR）
 
 1. **NFR-1 向后兼容性**：对外 REST API 路径/方法/字段、SSE 事件格式、`app.sqlite3` / `auth.sqlite3` 表结构、Dockerfile 与 `deploy/compose*.yaml` 启动命令零破坏变更。
 2. **NFR-2 代码质量度量**：治理范围内的 Python、TypeScript（`.ts` 及 `.vue` `<script>`）、CUDA C++ 函数体长度全部 ≤ 50 行；零空 `except: pass` / 空 `catch {}`。
-3. **NFR-3 依赖治理**：后端运行时依赖 `backend/requirements.txt` 与 `requirements-runtime.lock.txt` **不新增第三方库**（保障 ECS 离线 wheelhouse 构建不受影响）；前端新增测试开发依赖必须经 `docs/02-architecture.md` 明确列明并审批。
+3. **NFR-3 依赖治理**：后端运行时依赖 `backend/requirements.txt` 与 `requirements-runtime.lock.txt` **不新增第三方库**（保障 ECS 离线 wheelhouse 构建不受影响）；前端新增测试开发依赖必须经 `docs/02-architecture.md` 明确列明并审批。FR-7 前端依赖原则（用户已授权由实现方评估）：样式采用手写 CSS 自定义属性，**不引入** Tailwind 或 UI 组件库；仅在收益明确时引入单一轻量运行时依赖（拟引入 `highlight.js` 核心 + 按需注册常用语言用于代码高亮），版本与体积预算在 `docs/02-architecture.md` 锁定。
+6. **NFR-6 前端性能预算**：FR-7 完成后生产构建 JS 总产物（gzip）相较 FR-3 完成时的基线增长 ≤ 60 KB；流式输出继续保持 ≥ 120ms 分帧刷新，不因代码高亮导致明显卡顿（高亮仅对已闭合代码块执行，或在流式结束后执行）。
 4. **NFR-4 安全不变式**：测试必须持续验证未登录拒绝、普通成员越权访问管理员接口返回 403、跨用户会话/图片访问隔离、云端密钥更换端点不泄漏及 Markdown XSS 拦截。
 5. **NFR-5 可复现验证**：后端测试统一在 WSL venv（`$HOME/.venvs/personal-qwen/bin/python`）执行；前端测试与构建在 `frontend/` 下通过 `npm test` 与 `npm run build` 执行；CUDA 代码改动在具备 `nvcc` 的 WSL 环境下执行编译校验（如无 GPU/受限时显式汇报验证边界）。
 
@@ -118,3 +150,11 @@
   - 函数长度 > 50 行的数量为 **0**；
   - 空 `except ...: pass` 或无日志/无处理的空 `catch` 数量为 **0**。
 - **AC-7（CUDA 编译/结构校验与零文档删除）**：`labs/cuda-memory/access.cu` 通过 `nvcc` 语法/编译验证（且保持 JSON 字段一致）；`git status` 确认未删除任何既有 `docs/*.md`、`PROGRESS.md` 或 `reports/*` 历史文件。
+
+FR-7 验收标准（统一以 `frontend/` 下 `npm test` 与 `npm run build` 退出码为 0 作为门禁，不做浏览器截图对比）：
+
+- **AC-8（品牌更名完成）**：`frontend/src/` 与 `frontend/index.html` 中不再出现 `QwenLab`、`Qwen Lab`、`Qwen<span class="brand-light">Lab` 等旧品牌文案（由测试扫描源码断言）；模型名 `Qwen3.5-9B` 仍保留。
+- **AC-9（设计令牌与主题）**：Vitest 覆盖主题模块：三态切换、`ai-lab-theme` 持久化读写、非法存储值回退为“跟随系统”、跟随系统时响应 `prefers-color-scheme` 变化并更新 `<html data-theme>`；静态扫描断言组件样式文件中硬编码十六进制色值仅出现在令牌定义块内（第三方样式除外）。
+- **AC-10（交互增强有测试）**：Vitest 覆盖：代码块渲染含语言标签与复制按钮且经 DOMPurify 清洗后仍不允许 `<script>`/事件属性；粘贴与拖拽图片复用同一校验函数（类型不符、超过 6MB 被拒并提示）；快捷键处理函数对 `Ctrl/⌘ + K`、`Ctrl/⌘ + Shift + O`、`Ctrl/⌘ + /`、`Escape` 分发正确且输入法组合输入中不误触发。
+- **AC-11（零回归）**：FR-3 阶段建立的全部前端测试在 FR-7 完成后不修改断言、100% 通过；`AuthGate` ↔ `App` 接口、既有 `localStorage` 键与 API 调用路径保持不变；FR-7 新增前端测试 ≥ 15 项有效断言用例。
+- **AC-12（质量与体积）**：FR-7 新增/修改代码满足 AC-6（函数 ≤ 50 行、零空 `catch`）与 AC-4（CSS 多行可读）；`npm run build` 输出的 JS gzip 总量满足 NFR-6。

@@ -1,6 +1,6 @@
 # 02 技术与架构设计说明书
 
-> 状态：待用户 Review 确认  
+> 状态：已审批（§4.5 及 §4.1 版本锁定为 2026-11-30 新增，已于同日审批）  
 > 依据需求文档：[01-requirements.md](01-requirements.md)  
 > 适用范围：`backend/`、`frontend/`、`scripts/`、`labs/cuda-memory/`
 
@@ -130,11 +130,13 @@ personal-qwen/
 
 | 包名 | 用途 | 选择理由 |
 | --- | --- | --- |
-| `vitest` | 前端单元测试运行器 | 与当前项目 `vite`（8.4.0）和 TypeScript 配置原生复用，支持 ESM、模块 Mock、定时器控制与快照/断言 |
-| `happy-dom` | 轻量 DOM 测试环境 | 为 `DOMPurify`、`localStorage`、`window.dispatchEvent`（401 会话过期事件）及 Vue 组件挂载提供浏览器 API，启动速度显著快于 `jsdom` |
-| `@vue/test-utils` | Vue 3 官方组件测试库 | 支持挂载与测试拆分后的组件及依赖生命周期钩子的 composables |
+| `vitest@5.1.2` | 前端单元测试运行器 | 与当前项目 `vite`（8.4.0）和 TypeScript 配置原生复用，支持 ESM、模块 Mock、定时器控制与快照/断言 |
+| `happy-dom@21.0.4` | 轻量 DOM 测试环境 | 为 `DOMPurify`、`localStorage`、`window.dispatchEvent`（401 会话过期事件）及 Vue 组件挂载提供浏览器 API，启动速度显著快于 `jsdom` |
+| `@vue/test-utils@2.6.0` | Vue 3 官方组件测试库 | 支持挂载与测试拆分后的组件及依赖生命周期钩子的 composables |
 
-> 兼容性说明：安装阶段将校验与 `vite@8.4.0` 匹配的 `vitest` 主版本（预计 `vitest@4.x` 或兼容版本）；如出现 peerDependency 冲突将暂停汇报并确认版本，不盲目 `--force`。
+> 兼容性说明（2026-11-30 实测 `npm view`）：`vitest@5.1.2` 的 peerDependency 为 `vite: ^6.4.0 || ^7.0.0 || ^8.0.0`，与 `vite@8.4.0` 兼容；版本按项目惯例精确锁定（不带 `^`）。如安装时仍出现 peerDependency 冲突将暂停汇报，不盲目 `--force`。
+>
+> 环境说明：Node.js（v22.23.4）仅安装在 Windows 侧（`C:\Users\PC\AppData\Local\pi-node\current`），WSL 内无 `node`；前端 `npm test` / `npm run build` 在 Windows PowerShell 的 `frontend/` 目录下执行。
 
 ### 4.2 强类型 SSE 与 API 契约（`frontend/src/api.ts`）
 
@@ -164,6 +166,193 @@ export type SseEvent =
 
 ### 4.4 样式表格式化规范
 - 对 `frontend/src/style.css`（28.8 KB / 20 行）和 `frontend/src/auth.css`（2.1 KB / 1 行）进行无损 AST/词法级多行格式化，保留全部 CSS 变量、选择器、媒体查询与声明顺序，零视觉回归。
+
+### 4.5 FR-7 前端视觉美化与体验增强架构
+
+> 前置：§4.1–§4.4（T07–T14）全部完成。本节新增内容在 FR-7 原子任务中实现。
+
+#### 4.5.1 新增运行时依赖（实现方评估，用户已授权）
+
+| 包名 | 用途 | 引入方式与体积控制 | 不选替代方案的理由 |
+| --- | --- | --- | --- |
+| `highlight.js@11.12.0`（`dependencies`） | Markdown 代码块语法高亮 | 只导入 `highlight.js/lib/core`，按需注册约 16 种语言：`python`、`javascript`、`typescript`、`bash`、`shell`、`json`、`c`、`cpp`、`java`、`go`、`rust`、`sql`、`yaml`、`xml`（含 HTML）、`css`、`markdown`；**不启用自动语言检测**（省体积、省 CPU）；未知语言按纯文本转义。预计 gzip 增量 ≈ 30–40 KB，满足 NFR-6 的 ≤ 60 KB | `shiki` 体积大且需异步加载 WASM/主题；`prismjs` 维护停滞、需全局挂载；手写高亮正确性无法保证 |
+
+- **不引入** `marked-highlight`：直接通过 `Marked.use({ renderer: { code } })` 接入，减少一个依赖。
+- **不导入** highlight.js 自带主题 CSS：token 配色在 `styles/code.css` 中引用设计令牌实现，亮暗两套自动切换。
+- 不引入 Tailwind 或 UI 组件库；图标继续使用既有 `@lucide/vue`。
+
+#### 4.5.2 目录结构增量
+
+```text
+frontend/
+├── index.html                      # [修改] <title> 改为 “AI Lab · 个人 AI 空间”；meta theme-color 双值（亮/暗 media）
+├── src/
+│   ├── main.ts                     # [修改] 挂载前调用 initTheme()；样式入口不变（style.css + auth.css）
+│   ├── brand.ts                    # [新增] BRAND_NAME = 'AI Lab'、BRAND_TAGLINE 等品牌常量（单一来源）
+│   ├── theme.ts                    # [新增] 主题纯函数：读写偏好、解析、应用到 <html>
+│   ├── attachments.ts              # [新增] 图片校验与读取（文件选择/粘贴/拖拽共用）
+│   ├── shortcuts.ts                # [新增] 快捷键解析纯函数与快捷键清单（帮助面板数据源）
+│   ├── markdown.ts                 # [修改] 新增代码块渲染器（语言标签 + 复制按钮 + 高亮），DOMPurify 配置不放宽
+│   ├── highlight.ts                # [新增] highlight.js core 注册与 highlightCode(code, lang) 封装
+│   ├── composables/
+│   │   ├── useTheme.ts             # [新增] 主题响应式状态 + matchMedia 监听与清理
+│   │   └── useShortcuts.ts         # [新增] 全局 keydown 绑定，按 shortcuts.ts 解析结果分发
+│   ├── components/
+│   │   ├── BrandMark.vue           # [新增] AI Lab 标识（内联 SVG + 文字），用于侧边栏/欢迎页/登录页/助手头像
+│   │   ├── ModalShell.vue          # [新增] 统一弹窗外壳：遮罩、标题栏、关闭按钮、焦点进入/归还、手机端底部面板
+│   │   ├── UserMenu.vue            # [新增] 头像菜单：账号管理（管理员）、修改密码、主题切换、快捷键、退出登录
+│   │   ├── ThemeSwitch.vue         # [新增] 浅色/深色/跟随系统三段切换
+│   │   ├── ShortcutHelp.vue        # [新增] 快捷键帮助面板（基于 ModalShell）
+│   │   ├── ChatSidebar.vue         # [修改] 品牌区改用 BrandMark，账号按钮收纳进 UserMenu
+│   │   ├── ChatMessageList.vue     # [修改] 代码块复制事件委托、助手头像改用 BrandMark
+│   │   └── ChatComposer.vue        # [修改] 粘贴/拖拽图片、拖拽悬停态
+│   ├── App.vue                     # [修改] 接入 useTheme、useShortcuts、ShortcutHelp、ModalShell；手机端抽屉滚动锁定
+│   ├── AuthGate.vue                # [修改] 套用令牌与 BrandMark（鉴权逻辑与对外接口不变）
+│   ├── ProviderSettings.vue        # [修改] 内容放进 ModalShell，套用统一表单样式（逻辑不变）
+│   ├── AccountManager.vue          # [修改] 内容放进 ModalShell，套用统一表单/列表样式（逻辑不变）
+│   ├── style.css                   # [修改] 改为样式聚合入口，仅含按顺序排列的 @import
+│   ├── auth.css                    # [修改] 登录/改密样式改用令牌（路径不变，满足 AC-4）
+│   └── styles/
+│       ├── tokens.css              # [新增] 设计令牌：浅色默认、深色覆盖、跟随系统兜底
+│       ├── base.css                # [新增] reset、排版、:focus-visible、滚动条、reduced-motion、通用按钮/输入
+│       ├── layout.css              # [新增] workspace、sidebar、topbar、抽屉与断点
+│       ├── chat.css                # [新增] 欢迎页、消息、指标底栏
+│       ├── markdown.css            # [新增] Markdown 元素、表格、KaTeX 深色适配
+│       ├── code.css                # [新增] 代码块标题栏、复制按钮、hljs token 配色
+│       ├── composer.css            # [新增] 输入区、附件预览、提示条、拖拽悬停态
+│       └── overlays.css            # [新增] 弹窗/底部面板、下拉菜单、Toast、头像菜单
+└── tests/
+    ├── theme.test.ts               # [新增] AC-9 主题三态、持久化、非法值回退、系统变化响应
+    ├── styleTokens.test.ts         # [新增] AC-9 静态扫描：styles/*.css（除 tokens.css）与 auth.css 无硬编码十六进制色值
+    ├── brand.test.ts               # [新增] AC-8 源码扫描：无旧品牌文案、保留 Qwen3.5-9B
+    ├── attachments.test.ts         # [新增] AC-10 类型/大小校验、读取失败提示
+    ├── shortcuts.test.ts           # [新增] AC-10 快捷键解析、IME 组合输入不触发、Mac ⌘ / Win Ctrl
+    ├── markdownCode.test.ts        # [新增] AC-10 代码块结构、语言标签、高亮开关、XSS 不放宽（不修改 markdown.test.ts 既有断言）
+    └── ChatMessageList.test.ts     # [新增] AC-10 代码块复制按钮事件委托与“已复制”反馈
+```
+
+#### 4.5.3 设计令牌规范（`styles/tokens.css`）
+
+主题切换规则：
+
+```css
+:root { color-scheme: light; /* 浅色令牌 */ }
+:root[data-theme='dark'] { color-scheme: dark; /* 深色令牌 */ }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { color-scheme: dark; /* 深色令牌：JS 执行前的跟随系统兜底，减少首屏闪烁 */ }
+}
+```
+
+> 不在 `index.html` 写内联脚本：为将来启用 CSP（`script-src 'self'`）留余地。JS 执行前由上面的 `@media` 兜底完成跟随系统；只有在“手动选择与系统相反”时，首屏可能有一瞬间的颜色切换，属于已知且可接受的取舍。
+
+| 类别 | 令牌（示例命名） | 说明 |
+| --- | --- | --- |
+| 表面 | `--color-bg`、`--color-surface`、`--color-surface-raised`、`--color-surface-sunken`、`--color-overlay` | 页面背景、卡片、浮层、凹陷区、遮罩 |
+| 边框 | `--color-border`、`--color-border-strong` | 分割线、输入框边框 |
+| 文本 | `--color-text`、`--color-text-muted`、`--color-text-subtle`、`--color-text-inverse` | 正文 ≥ 4.5:1 对比度（AA），muted 用于次要信息 |
+| 主色 | `--color-accent`、`--color-accent-hover`、`--color-accent-soft`、`--color-accent-contrast` | 沿用现有青绿 `#177563` 色系（方向 A），深色下提亮 |
+| 语义色 | `--color-success`/`-soft`、`--color-warning`/`-soft`、`--color-danger`/`-soft`、`--color-info`/`-soft` | 状态点、提示条、危险按钮 |
+| 代码 | `--code-bg`、`--code-header-bg`、`--code-text`、`--hl-keyword`、`--hl-string`、`--hl-number`、`--hl-comment`、`--hl-function`、`--hl-title`、`--hl-attr`、`--hl-meta` | 代码块与高亮配色 |
+| 字体 | `--font-sans`、`--font-mono`、`--text-xs` ~ `--text-2xl`、`--leading-tight`/`-normal`/`-relaxed` | 字号阶梯 12/13/14/16/18/22/28px |
+| 间距 | `--space-1` ~ `--space-10` | 4px 基准：4/8/12/16/20/24/32/40/48/64 |
+| 圆角 | `--radius-sm`/`-md`/`-lg`/`-xl`/`-full` | 6/10/14/20/9999px |
+| 阴影 | `--shadow-sm`/`-md`/`-lg` | 深色下降低不透明度并辅以边框 |
+| 动效 | `--duration-fast`/`-base`/`-slow`、`--ease-standard`、`--ease-emphasized` | 120/200/320ms；`prefers-reduced-motion: reduce` 时全部置为 `0.01ms` |
+| 布局 | `--sidebar-width`、`--content-max`、`--topbar-height`、`--safe-top`/`--safe-bottom` | `--safe-*` 映射 `env(safe-area-inset-*)` |
+
+- 迁移期在 `tokens.css` 保留旧变量别名（`--accent`、`--text`、`--muted`、`--line` 指向新令牌），全部样式迁移完成的任务中删除别名。
+- 硬编码十六进制色值只允许出现在 `tokens.css`；KaTeX 自带 CSS 属于第三方，不在扫描范围内。
+
+#### 4.5.4 模块接口契约
+
+```ts
+// theme.ts
+export type ThemePreference = 'light' | 'dark' | 'system'
+export type ResolvedTheme = 'light' | 'dark'
+export const THEME_STORAGE_KEY = 'ai-lab-theme'
+export function readThemePreference(storage: Storage): ThemePreference      // 非法值/缺失 → 'system'
+export function writeThemePreference(storage: Storage, value: ThemePreference): void
+export function resolveTheme(preference: ThemePreference, systemDark: boolean): ResolvedTheme
+export function applyTheme(root: HTMLElement, resolved: ResolvedTheme): void // 设置 data-theme 与 color-scheme
+export function initTheme(win: Window): ResolvedTheme                       // main.ts 挂载前调用
+
+// composables/useTheme.ts
+export function useTheme(): {
+  preference: Ref<ThemePreference>
+  resolved: ComputedRef<ResolvedTheme>
+  setPreference(value: ThemePreference): void
+} // 内部监听 matchMedia('(prefers-color-scheme: dark)') 的 change，在 onScopeDispose 中移除
+
+// attachments.ts
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
+export const MAX_IMAGE_BYTES = 6 * 1024 * 1024
+export interface Attachment { name: string; data: string }
+export function validateImageFile(file: File): string | null  // 返回错误文案或 null（文案沿用现有）
+export function readImageFile(file: File): Promise<Attachment> // FileReader 失败 → reject Error('图片读取失败，请重新选择。')
+export function firstImageFromTransfer(data: DataTransfer | null): File | null // 粘贴/拖拽取第一张图片
+
+// shortcuts.ts
+export type ShortcutAction = 'focus-search' | 'new-chat' | 'toggle-help' | 'escape'
+export interface ShortcutInfo { action: ShortcutAction; keys: string[]; label: string }
+export function resolveShortcut(event: KeyboardEvent, isMac: boolean): ShortcutAction | null
+//   event.isComposing === true 时一律返回 null；Mac 用 metaKey，其余用 ctrlKey
+export function shortcutList(isMac: boolean): ShortcutInfo[]
+
+// composables/useShortcuts.ts
+export function useShortcuts(handlers: Partial<Record<ShortcutAction, () => void>>): void
+
+// highlight.ts
+export function highlightCode(code: string, lang: string | undefined): { html: string; language: string }
+//   已注册语言 → hljs 高亮；未注册/缺省 → 转义后的纯文本，language 为 'text'
+
+// markdown.ts（对外签名向后兼容：第二个参数可选）
+export function renderMarkdown(content: string, options?: { highlight?: boolean }): string
+//   缓存键包含 highlight 标志；流式消息传 { highlight: false }，完成后传 true（满足 NFR-6）
+```
+
+代码块渲染输出（经 DOMPurify 清洗后保留的结构）：
+
+```html
+<div class="code-block">
+  <div class="code-header">
+    <span class="code-lang">python</span>
+    <button type="button" class="code-copy" data-code-copy aria-label="复制代码">复制</button>
+  </div>
+  <pre><code class="hljs language-python">…</code></pre>
+</div>
+```
+
+- 复制按钮**不使用内联事件**：`ChatMessageList.vue` 在消息容器上监听 `click`，命中 `[data-code-copy]` 时读取同一 `.code-block` 内 `code` 的 `textContent` 写入剪贴板，按钮文案临时变为“已复制” 1.8s。
+- DOMPurify 配置保持现有 `FORBID_TAGS` 不变；`button`、`class`、`data-*` 属于 DOMPurify 默认允许项，事件属性（`on*`）仍会被剥离——由 `markdownCode.test.ts` 断言。
+
+#### 4.5.5 组件接口变更（仅内部组件，`AuthGate` ↔ `App` 接口不变）
+
+| 组件 | 接口 |
+| --- | --- |
+| `BrandMark.vue` | Props: `size?: 'sm' \| 'md' \| 'lg'`、`withText?: boolean` |
+| `ModalShell.vue` | Props: `title: string`、`labelledby?: string`、`size?: 'sm' \| 'md' \| 'lg'`；Emits: `close`；Slots: `default`、`footer`。负责遮罩点击关闭、焦点进入第一个可交互元素、关闭后焦点归还；手机端（≤ 760px）以底部面板展示 |
+| `UserMenu.vue` | Props: `user: User`、`theme: ThemePreference`；Emits: `open-accounts`、`password`、`logout`、`update:theme`、`open-shortcuts` |
+| `ThemeSwitch.vue` | Props: `modelValue: ThemePreference`；Emits: `update:modelValue`；使用 `role="radiogroup"` |
+| `ShortcutHelp.vue` | Props: `items: ShortcutInfo[]`；Emits: `close` |
+| `ChatSidebar.vue` | 在 §4.3 基础上：移除独立账号按钮区，新增 Props `theme`，新增 Emits `update:theme`、`open-shortcuts`（透传 `UserMenu`） |
+| `ChatComposer.vue` | 在 §4.3 基础上：新增 Emits `attach-file(file: File)`（粘贴/拖拽/文件选择统一走该事件，由 App 调用 `validateImageFile` + `readImageFile`） |
+
+#### 4.5.6 响应式与移动端策略
+
+| 断点 | 布局 |
+| --- | --- |
+| `> 1080px` | 侧边栏常驻（`--sidebar-width: 272px`），消息区最大阅读宽度 `--content-max: 760px` |
+| `761–1080px` | 侧边栏可收起（沿用 `sidebarOpen`），收起后内容区占满 |
+| `≤ 760px` | 侧边栏为左侧抽屉 + 遮罩；打开时对 `body` 加 `overflow: hidden` 并在关闭/卸载时恢复；顶栏与输入区分别留出 `env(safe-area-inset-top/bottom)`；根容器高度用 `100dvh`（`100vh` 兜底）；`textarea` 字号 16px；弹窗以底部面板展示；表格与代码块容器 `overflow-x: auto` |
+
+- 所有可点击元素最小命中区域 40×40px；悬停效果包在 `@media (hover: hover)` 中，避免触屏“粘滞悬停”。
+
+#### 4.5.7 测试策略（对应 AC-8 ~ AC-12）
+
+- 纯函数模块（`theme.ts`、`attachments.ts`、`shortcuts.ts`、`highlight.ts`）优先单测，`matchMedia`、`FileReader`、`navigator.clipboard` 用 happy-dom 或最小桩替身，只隔离浏览器 I/O。
+- 静态扫描类测试（`brand.test.ts`、`styleTokens.test.ts`）用 `node:fs` 读取源码文件做断言，不依赖浏览器。
+- FR-3 阶段既有测试文件不改断言；FR-7 新增测试 ≥ 15 项有效断言用例。
+- 体积门禁：记录 T14 完成时 `npm run build` 的 JS gzip 总量作为基线，FR-7 最后一个任务复核增量 ≤ 60 KB。
 
 ---
 

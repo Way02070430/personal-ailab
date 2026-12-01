@@ -8,15 +8,38 @@ import io
 import json
 from pathlib import Path
 import re
+import socket
+import sys
 import time
 from urllib.parse import urlsplit
 
+import httpcore
+from httpcore._backends.sync import SyncStream
 import httpx
 from PIL import Image
+
+SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from ssh_tcp_clamp import open_clamped_socket
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE = "http://127.0.0.1:8012"
 MIIT_URL = "https://beian.miit.gov.cn/"
+
+
+class _ClampedBackend(httpcore.SyncBackend):
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        try:
+            sock = open_clamped_socket(host, port, timeout=timeout or 10.0)
+        except TimeoutError as exc:
+            raise httpcore.ConnectTimeout(str(exc)) from exc
+        except OSError as exc:
+            raise httpcore.ConnectError(str(exc)) from exc
+        if timeout is not None:
+            sock.settimeout(timeout)
+        return SyncStream(sock)
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -84,6 +107,13 @@ def generate(client, cid: str, payload: dict, stop: bool = False) -> dict:
     }
 
 
+def _default_transport() -> httpx.HTTPTransport:
+    transport = httpx.HTTPTransport(trust_env=False)
+    if hasattr(socket, "TCP_MAXSEG") and hasattr(transport, "_pool"):
+        transport._pool._network_backend = _ClampedBackend()
+    return transport
+
+
 def check_www_redirect(
     www_host: str,
     target_base: str,
@@ -91,7 +121,8 @@ def check_www_redirect(
 ) -> dict:
     expected_target = f"{target_base}/"
     result: dict = {}
-    with httpx.Client(follow_redirects=False, trust_env=False, transport=transport, timeout=15) as probe:
+    client_transport = transport or _default_transport()
+    with httpx.Client(follow_redirects=False, trust_env=False, transport=client_transport, timeout=15) as probe:
         if target_base.startswith("https://"):
             http_url = target_base.replace("https://", "http://", 1) + "/"
             http_res = probe.get(http_url)
@@ -193,7 +224,12 @@ def main(argv=None) -> None:
         report["redirects"] = check_www_redirect(args.www_host, args.base_url)
     created: list[str] = []
     password = getpass.getpass("ECS platform admin password (hidden): ")
-    with httpx.Client(base_url=args.base_url, trust_env=False, timeout=httpx.Timeout(120, connect=10)) as client:
+    with httpx.Client(
+        base_url=args.base_url,
+        trust_env=False,
+        transport=_default_transport(),
+        timeout=httpx.Timeout(120, connect=10),
+    ) as client:
         if args.expect_icp:
             report["icp_filing"] = check_icp_notice(client, args.expect_icp)
         report["anonymous_data_status"] = client.get("/api/conversations").status_code

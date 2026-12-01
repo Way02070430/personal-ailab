@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mode=${1:-model}
 [[ "$mode" == model || "$mode" == view ]] || { echo 'Mode must be model or view.' >&2; exit 1; }
 host=$(python3 -c 'import json; from pathlib import Path; print(json.loads((Path.home()/".config/personal-qwen/ecs.json").read_text())["host"])')
@@ -32,6 +33,8 @@ trap 'exit 0' TERM INT
 while true; do
   printf '%s Starting ECS %s link\n' "$(date -Is)" "$mode"
   ssh -NT -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+    -o KexAlgorithms=curve25519-sha256,ecdh-sha2-nistp256 \
+    -o "ProxyCommand=python3 '$script_dir/ssh_tcp_clamp.py' %h %p" \
     -o "UserKnownHostsFile=$key_dir/ecs_known_hosts" -o ConnectTimeout=10 \
     -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes \
     -i "$key" "${forwarding[@]}" "$account@$host" &

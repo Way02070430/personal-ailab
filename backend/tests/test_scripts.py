@@ -316,3 +316,66 @@ def test_check_ecs_platform_enforces_secure_cookie_on_https():
         assert info_https["httponly"] is True
 
 
+def test_ssh_tcp_clamp_and_tunnel_pmtu_guards():
+    import os
+    import socket
+    import threading
+    import httpx
+
+    mod = load_script("ssh_tcp_clamp.py", "ssh_tcp_clamp_mod")
+    parsed = mod.parse_args(["example.com", "22"])
+    assert parsed.host == "example.com"
+    assert parsed.port == 22
+    assert parsed.maxseg == 1360
+
+    with pytest.raises(SystemExit):
+        mod.parse_args(["example.com", "22", "--maxseg", "9999"])
+
+    received = []
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    port = server.getsockname()[1]
+
+    def echo_once():
+        conn, _ = server.accept()
+        with conn:
+            data = b""
+            while len(data) < 65536:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                data += chunk
+            received.append(data)
+            conn.sendall(b"ACK:" + str(len(data)).encode())
+
+    worker = threading.Thread(target=echo_once, daemon=True)
+    worker.start()
+
+    in_r, in_w = os.pipe()
+    out_r, out_w = os.pipe()
+    try:
+        os.write(in_w, b"A" * 65536)
+        os.close(in_w)
+        with mod.open_clamped_socket("127.0.0.1", port, maxseg=1360) as client_sock:
+            mod.relay_stdio(client_sock, in_fd=in_r, out_fd=out_w)
+        os.close(out_w)
+        output = os.read(out_r, 64)
+        assert output == b"ACK:65536"
+    finally:
+        for fd in (in_r, out_r):
+            os.close(fd)
+        server.close()
+        worker.join(timeout=2)
+
+    assert received == [b"A" * 65536]
+
+    script = (SCRIPTS_DIR / "serve-ecs-link.sh").read_text(encoding="utf-8")
+    assert "KexAlgorithms=curve25519-sha256" in script
+    assert "ssh_tcp_clamp.py" in script
+
+    check_mod = load_script("check-ecs-platform.py", "check_ecs_platform_transport_mod")
+    transport = check_mod._default_transport()
+    assert isinstance(transport, httpx.HTTPTransport)
+
+

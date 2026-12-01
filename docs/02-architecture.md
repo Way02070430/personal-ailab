@@ -418,3 +418,51 @@ def stop_verified_process(
    - `frontend/src/style.css` 与 `frontend/src/auth.css` 无压缩单行多规则；
    - 所有 `scripts/*.py` 无副作用可导入且含 `if __name__ == "__main__":`（共享库模块 `platform_session.py` / `process_control.py` 除外）。
 4. **CUDA 源码校验**：在 WSL 环境调用 `nvcc` 编译校验 `labs/cuda-memory/access.cu` 语法与链接正确性。
+
+---
+
+## 8. 公网 HTTPS 上线与 ICP 备案展示架构（FR-8，2026-12-01 新增）
+
+### 8.1 前端 ICP 备案号展示模块（`frontend/`）
+
+1. **常量集中定义（`frontend/src/brand.ts`）**：
+   ```ts
+   export const ICP_FILING_NUMBER = '湘ICP备2026059213号'
+   export const ICP_FILING_URL = 'https://beian.miit.gov.cn/'
+   ```
+   后续若补充网站序号或公安联网备案号，仅需扩展本模块与 `IcpFooter.vue`。
+2. **共享展示组件（`frontend/src/components/IcpFooter.vue`）**：
+   - Props：`variant?: 'auth' | 'sidebar'`（默认 `'auth'`）。
+   - 渲染 `<footer class="icp-footer" :class="\`icp-footer--\${variant}\`">`，内含 `<a :href="ICP_FILING_URL" target="_blank" rel="noopener noreferrer">{{ ICP_FILING_NUMBER }}</a>`。
+3. **接入位置与样式约束**：
+   - 未登录首页（`frontend/src/AuthGate.vue`）：在 `.auth-page` 容器内、`.auth-card` 下方挂载 `<IcpFooter variant="auth" />`；`.auth-page` 改为纵向居中 flex 布局，确保卡片居中、页脚自然置于下方且在手机端不裁切。
+   - 登录后主界面（`frontend/src/components/ChatSidebar.vue`）：在 `<UserMenu />` 下方挂载 `<IcpFooter variant="sidebar" />`，保持 `.sidebar` `min-height: 0; overflow: hidden` 与 `.history-scroll` 独立滚动不变。
+   - 样式全部引用既有令牌（`--color-text-subtle`、`--color-text-muted`、`--text-xs`、`--space-*`），分别写入 `frontend/src/auth.css` 与 `frontend/src/styles/layout.css`，零硬编码十六进制色值。
+4. **测试覆盖**：新增 `frontend/tests/IcpFooter.test.ts`，覆盖 `IcpFooter` 外链安全属性、`AuthGate` 未登录页展示及 `ChatSidebar` 侧边栏展示，并确保 `styleTokens.test.ts` 与既有测试零回归。
+
+### 8.2 公网反向代理与安全边界（`deploy/`）
+
+- **`deploy/Caddyfile.https`**：新增 `www.{$SITE_DOMAIN}` 永久重定向块（`redir https://{$SITE_DOMAIN}{uri} 308`），保留 `{$SITE_DOMAIN}` 的 `10MB` 请求体限制、安全响应头（`X-Content-Type-Options`、`Referrer-Policy`、`X-Frame-Options`）与 `reverse_proxy 127.0.0.1:18011`。
+- **`deploy/compose.https.yaml`**：维持 `PERSONAL_QWEN_SECURE_COOKIES: "1"` 与 `SITE_DOMAIN` 必填保护不变；启用后停用原 `127.0.0.1:18010` 私有查看入口，保留 `127.0.0.1:18080` 本机模型加密隧道。
+- **后端代理头兼容确认**：`Dockerfile` 已配置 `uvicorn ... --proxy-headers --forwarded-allow-ips 127.0.0.1`，Caddy 同机回环反代自动传递 `X-Forwarded-Proto: https` 与 `Host: wang-ailab.cn`，满足 `backend/auth_middleware.py` 的同源 CSRF 校验，**无需修改后端业务代码**。
+
+### 8.3 公网端到端验收脚本设计（`scripts/check-ecs-platform.py`）
+
+- 在保持无参默认运行（`http://127.0.0.1:8012` → `reports/ecs-platform-smoke.json`）向后兼容的基础上，新增命令行参数：
+  - `--base-url`（默认 `http://127.0.0.1:8012`）
+  - `--www-host`（可选，校验 `http://` 与 `https://` 均返回 301/308 且 `Location` 指向主域名 HTTPS）
+  - `--expect-icp`（可选，校验首页 HTML 或入口 JS 产物包含目标备案号与 `beian.miit.gov.cn`）
+  - `--output`（默认 `reports/ecs-platform-smoke.json`，公网验收写入独立文件 `reports/ecs-public-https-smoke.json` 以保留历史证据）
+- 拆分为 ≤ 50 行函数：`parse_args`、`check_www_redirect`、`check_icp_notice`、`check_session_cookie`、`run_smoke_cases`、`main`。
+- 当目标为 `https://` 时，强制断言登录响应 `Set-Cookie` 包含 `qwen_ecs_session` 且具备 `Secure` 与 `HttpOnly` 属性。
+- 在 `backend/tests/test_scripts.py` 追加离线单测（基于 `httpx.MockTransport`）覆盖上述校验逻辑。
+
+### 8.4 ECS 零数据丢失发布与验收链路
+
+```text
+1. ECS 在线备份 & --verify 复验 (/var/lib/personal-qwen -> /var/lib/personal-qwen/backups/...)
+2. 本机前端构建 + 复用离线 wheelhouse -> scripts/package-ecs.py（白名单源码包，不带 --data）
+3. 上传源码包至 ECS /opt/personal-qwen/app -> 校验 compose.yaml + compose.https.yaml 配置
+4. 离线构建新镜像并启动：SITE_DOMAIN=wang-ailab.cn docker compose -f deploy/compose.yaml -f deploy/compose.https.yaml up -d --build
+5. 本机启动 llama.cpp 与 model 隧道 -> 执行公网 scripts/check-ecs-platform.py 完整验收 -> 更新文档与 reports/
+```

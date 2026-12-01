@@ -1,6 +1,6 @@
 # 01 需求规格说明书（SDD + TDD 规范化与全仓代码整理）
 
-> 状态：已审批（FR-7 及 NFR-3/NFR-6、AC-8 ~ AC-12 为 2026-11-30 需求变更，已于同日审批）  
+> 状态：已审批（FR-7 及 NFR-3/NFR-6、AC-8 ~ AC-12 为 2026-11-30 需求变更，已审批；FR-8 及 AC-13 ~ AC-16 为 2026-12-01 公网上线需求变更，已审批）  
 > 适用项目：`personal-qwen`  
 > 参考既有专题文档（全部保留，不删除）：`README.md`、`PROGRESS.md`、`docs/platform.md`、`docs/accounts.md`、`docs/cloud-models.md`、`docs/ecs-deployment.md`、`docs/qwen3.5-9b.md`、`docs/local-runtime.md`、`docs/migration-checklist.md`、`docs/performance-learning.md`
 
@@ -27,7 +27,7 @@
 - **CUDA 学习实验**：`labs/cuda-memory/access.cu`（保持与 `scripts/run-cuda-memory.sh` 及既有 JSON 输出兼容）。
 
 ### 2.2 排除范围（Out-of-Scope）
-- 新增未审批的业务功能（如公网 ICP 备案号前端展示、RAG 文档检索、多用户压测扩展、llama.cpp/GGML 内核改动）。FR-7 明确列出的纯前端体验增强除外。
+- 新增未审批的业务功能（如 RAG 文档检索、多用户压测扩展、llama.cpp/GGML 内核改动）。FR-7 与 FR-8 明确列出的范围除外。
 - 任何需要新增或修改后端 API 才能实现的前端功能（如“重新生成回答”“编辑已发送消息”需删除/替换历史消息，现有 API 不支持），本轮不做，已确认列入后续迭代单独立项。
 - 模型名称（如 `Qwen3.5-9B`）属于模型标识而非品牌，不随品牌更名修改。
 - 修改 `third_party/llama.cpp/` 上游仓库或 `models/` 权重文件。
@@ -114,6 +114,26 @@
 - **FR-7.8 可访问性**：正文文字与背景对比度满足 WCAG AA（≥ 4.5:1），交互元素有可见的 `:focus-visible` 焦点环；图标按钮保留 `aria-label`；弹窗保留焦点进入与关闭后焦点归还（沿用现有行为）。
 - **FR-7.9 行为与契约不变**：FR-7 只改视觉与上述增强交互，不改变 `/api/*` 调用、SSE 处理、DOMPurify 清洗配置、`AuthGate` ↔ `App` 组件接口及既有 `localStorage` 键（`qwen-provider`、`qwen-max-tokens`、`qwen-local-max-tokens`、`qwen-cloud-max-tokens`、`qwen-budget-version`、`qwen-conversation`）的含义与键名。
 
+### FR-8 公网 HTTPS 上线与 ICP 备案合规展示（2026-12-01 需求变更新增）
+
+> 前置条件：ICP 备案已审核通过（编号 `湘ICP备2026059213号`，主域名 `wang-ailab.cn`）；阿里云 DNS A 记录（`@`、`www`）与 ECS 安全组（TCP 80/443）在切公网流量前配置就绪。
+
+- **FR-8.1 ICP 备案号前端合规展示**：
+  - 在未登录首页（`AuthGate.vue` 登录/改密页底部）与登录后主界面（`ChatSidebar.vue` 底部）**均展示** ICP 备案号 `湘ICP备2026059213号`。
+  - 备案号以可点击外链渲染，指向工信部备案管理系统 `https://beian.miit.gov.cn/`，包含 `target="_blank"` 与 `rel="noopener noreferrer"`，文字清晰、样式遵循既有设计令牌（支持浅色/深色模式、无硬编码十六进制色值，不破坏视口锁定与侧边栏布局）。
+  - 备案信息集中维护于前端常量模块，便于后续追加网站序号或公安联网备案号。
+- **FR-8.2 公网域名与 HTTPS 反向代理配置（`deploy/`）**：
+  - 以 `wang-ailab.cn` 为主域名启用 Caddy 自动 HTTPS 证书签发与续期，HTTP（80）自动跳转 HTTPS（443）。
+  - 支持 `www.wang-ailab.cn` 永久重定向至 `https://wang-ailab.cn`（保留请求路径与查询参数）。
+  - 在公网模式下开启 `PERSONAL_QWEN_SECURE_COOKIES=1`，停用原 `127.0.0.1:18010` 私有查看入口；保留 `127.0.0.1:18080` 本机模型加密隧道与原有安全响应头、`10MB` 请求体上限不变。
+- **FR-8.3 公网端到端验收脚本增强（`scripts/check-ecs-platform.py`）**：
+  - 在保持无参默认行为向后兼容的前提下，支持通过参数指定目标地址（如 `--base-url https://wang-ailab.cn`）与报告路径，并可选校验 `www` 域名跳转与公网 HTTPS 安全 Cookie 属性（`Secure` / `HttpOnly`）及首页/静态资源中的备案号展示。
+  - 完整执行公网端到端验收：未登录 401 拒绝、登录与安全 Cookie、云端模型列表只读检测（不产生付费生成）、本地 `llama.cpp` 隧道的文字生成/单图问答/图片回取/流式停止/历史持久化与测试会话清理。
+- **FR-8.4 杭州 ECS 同步升级与零数据丢失上线**：
+  - 升级前在 ECS 执行在线备份（`/opt/personal-qwen/setup/backup-platform.py`）并完成 `--verify` 复验。
+  - 将最新后端模块化代码、AI Lab 前端改版、FR-8 备案号展示与 HTTPS 配置按白名单打包（复用既有离线 wheelhouse，不新增后端运行时依赖），上传至 ECS `/opt/personal-qwen/app` 重建镜像并以 `compose.yaml` + `compose.https.yaml` 启动，保持 `/var/lib/personal-qwen` 存量数据与权限不变。
+  - 上线验收后同步更新 `docs/ecs-deployment.md`、`PROGRESS.md` 及 `reports/` 验收证据，严禁写入裸公网 IP、密码或密钥。
+
 ---
 
 ## 5. 非功能需求（NFR）
@@ -158,3 +178,10 @@ FR-7 验收标准（统一以 `frontend/` 下 `npm test` 与 `npm run build` 退
 - **AC-10（交互增强有测试）**：Vitest 覆盖：代码块渲染含语言标签与复制按钮且经 DOMPurify 清洗后仍不允许 `<script>`/事件属性；粘贴与拖拽图片复用同一校验函数（类型不符、超过 6MB 被拒并提示）；快捷键处理函数对 `Ctrl/⌘ + K`、`Ctrl/⌘ + Shift + O`、`Ctrl/⌘ + /`、`Escape` 分发正确且输入法组合输入中不误触发。
 - **AC-11（零回归）**：FR-3 阶段建立的全部前端测试在 FR-7 完成后不修改断言、100% 通过；`AuthGate` ↔ `App` 接口、既有 `localStorage` 键与 API 调用路径保持不变；FR-7 新增前端测试 ≥ 15 项有效断言用例。
 - **AC-12（质量与体积）**：FR-7 新增/修改代码满足 AC-6（函数 ≤ 50 行、零空 `catch`）与 AC-4（CSS 多行可读）；`npm run build` 输出的 JS gzip 总量满足 NFR-6。
+
+FR-8 验收标准：
+
+- **AC-13（备案号展示与前端门禁）**：Vitest 覆盖备案号展示组件/区域，断言未登录页（`AuthGate.vue`）与登录后侧边栏（`ChatSidebar.vue`）均渲染 `湘ICP备2026059213号`，链接为 `https://beian.miit.gov.cn/` 且具备 `target="_blank"` 与 `rel="noopener noreferrer"`；`frontend/` 执行 `npm test` 与 `npm run build` 全绿，满足 `styleTokens.test.ts` 与 NFR-6 体积预算。
+- **AC-14（HTTPS 配置与验收脚本单测门禁）**：`deploy/Caddyfile.https` 与 `deploy/compose.https.yaml` 支持 `wang-ailab.cn` 主站与 `www.wang-ailab.cn` 重定向，缺少 `SITE_DOMAIN` 时拒绝加载；`scripts/check-ecs-platform.py` 新增的参数解析、安全 Cookie 校验与重定向校验逻辑由 `backend/tests/` 单测覆盖，WSL `pytest backend/tests -q` 全量通过且满足 AC-6（函数 ≤ 50 行、无空 `except: pass`）。
+- **AC-15（ECS 数据安全升级）**：切流升级前完成 ECS 在线快照与 `--verify` 复验；重建容器并切 HTTPS 后，`/var/lib/personal-qwen` 存量账号、会话与图片完好保留，权限维持 `0700/0600`（UID 10001），`platform` 容器状态为 `healthy`。
+- **AC-16（公网 HTTPS 完整实测验收）**：实测 `https://wang-ailab.cn` 证书有效且正常加载含备案号的新版 AI Lab 界面；`http://wang-ailab.cn` 与 `https://www.wang-ailab.cn` 正确重定向至 `https://wang-ailab.cn`；登录 Cookie 携带 `Secure` 与 `HttpOnly`；公网 `scripts/check-ecs-platform.py` 端到端通过（云端只读探测 `paid_cloud_generations: 0` + 本机模型隧道文字/单图/停止/持久化及清理），验收报告落盘至 `reports/`。

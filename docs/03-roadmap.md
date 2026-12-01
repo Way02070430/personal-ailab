@@ -1,6 +1,6 @@
 # 03 交付路线图与原子任务清单
 
-> 状态：全部 50 项原子任务（T01–T06、T07–T14、T14a–T14z、T15–T24）已完成并通过全仓验收门禁（2026-11-30）  
+> 状态：Phase 1 ~ Phase 4（50 项原子任务）已于 2026-11-30 完成；Phase 5（FR-8 公网 HTTPS 上线，T25–T29）已审批  
 > 依据文档：[01-requirements.md](01-requirements.md)、[02-architecture.md](02-architecture.md)  
 > 执行纪律：阶段三每轮**仅完成 1 个原子任务**；严格遵守 Red → Green → Refactor；每个任务改动文件 **≤ 3 个**且独立可测；完成后提供 Conventional Commits 建议并等待确认。
 
@@ -15,6 +15,7 @@
 | Phase 2B：前端美化（`frontend/`） | T14a ~ T14z | 主题与设计令牌、AI Lab 品牌、布局与手机端、代码高亮与复制、粘贴/拖拽图片、统一弹窗、快捷键、登录页 | AC-8 ~ AC-12 |
 | Phase 3：脚本重构（`scripts/`） | T15 ~ T22 | 抽取共享进程停止模块、拆分超长 `main()`、补入口保护与脚本单测 | AC-5、AC-6 |
 | Phase 4：CUDA 与终验（`labs/`） | T23 ~ T24 | 拆分 `access.cu` 主函数、`nvcc` 编译校验、全仓门禁复验与经验沉淀 | AC-1 ~ AC-7 |
+| Phase 5：公网上线与 ICP 展示（FR-8） | T25 ~ T29 | ICP 备案页脚组件、登录页与侧边栏接入、`www` 跳转与公网验收脚本、ECS 备份升级与全量实测 | AC-13 ~ AC-16 |
 
 ---
 
@@ -324,4 +325,33 @@
 | 静态质量门禁 | `backend/*.py`、`scripts/*.py`、`frontend/src/**/*.{ts,vue,css}`、`labs/cuda-memory/access.cu` | 函数 > 50 行数量 **0**；空 `except: pass` / 空 `catch` **0**；非令牌区十六进制色值 **0** | AC-4、AC-6、AC-9 |
 | CUDA 编译校验 | WSL `nvcc -O3 -std=c++17 -arch=sm_120a -lineinfo labs/cuda-memory/access.cu` | 零错误零告警编译通过（`NVCC_BUILD_OK`） | AC-7 |
 | 历史文档与报告保护 | `git diff --diff-filter=D --name-only 4512241..HEAD` | 未删除任何既有 `docs/*.md`、`PROGRESS.md` 或 `reports/*` | AC-7 |
+
+---
+
+## Phase 5：公网 HTTPS 上线与 ICP 备案合规展示（FR-8，2026-12-01）
+
+- [x] **T25：新增 ICP 备案常量与 `IcpFooter.vue` 共享组件及单测**
+  - **改动文件（3）**：`frontend/src/brand.ts`（修改，导出 `ICP_FILING_NUMBER` 与 `ICP_FILING_URL`）、`frontend/src/components/IcpFooter.vue`（新建）、`frontend/tests/IcpFooter.test.ts`（新建）
+  - **TDD 闭环**：先编写失败单测断言 `IcpFooter` 渲染 `湘ICP备2026059213号`、链接 `https://beian.miit.gov.cn/`、`target="_blank"`、`rel="noopener noreferrer"` 及 `auth`/`sidebar` 变体类 → 实现 → `npm test && npm run build` 全绿。
+  - **建议 Commit**：`feat(frontend): add ICP filing constants and IcpFooter component`
+
+- [ ] **T26：在登录页 `AuthGate.vue` 挂载 ICP 备案页脚与令牌样式**
+  - **改动文件（3）**：`frontend/src/AuthGate.vue`（修改，挂载 `<IcpFooter variant="auth" />`）、`frontend/src/auth.css`（修改，调整 `.auth-page` 布局并增加 `.icp-footer--auth` 令牌样式）、`frontend/tests/IcpFooter.test.ts`（修改，追加 `AuthGate` 未登录页展示断言）
+  - **TDD 闭环**：先追加 `AuthGate` 失败断言确认 Red → 实现 → `styleTokens.test.ts` 与 `npm test && npm run build` 全绿。
+  - **建议 Commit**：`feat(frontend): display ICP filing notice on sign-in screen`
+
+- [ ] **T27：在侧边栏 `ChatSidebar.vue` 挂载 ICP 备案页脚与令牌样式**
+  - **改动文件（3）**：`frontend/src/components/ChatSidebar.vue`（修改，在 `<UserMenu />` 下方挂载 `<IcpFooter variant="sidebar" />`）、`frontend/src/styles/layout.css`（修改，补充 `.icp-footer` 与 `.icp-footer--sidebar` 令牌样式）、`frontend/tests/IcpFooter.test.ts`（修改，追加 `ChatSidebar` 展示断言）
+  - **TDD 闭环**：先追加 `ChatSidebar` 失败断言确认 Red → 实现 → `styleTokens.test.ts`（含视口锁定门禁）与 `npm test && npm run build` 全绿。
+  - **建议 Commit**：`feat(frontend): display ICP filing notice in sidebar footer`
+
+- [ ] **T28：配置 `www` 永久重定向并增强公网验收脚本 `scripts/check-ecs-platform.py`**
+  - **改动文件（3）**：`deploy/Caddyfile.https`（修改，新增 `www.{$SITE_DOMAIN}` → `https://{$SITE_DOMAIN}{uri} 308`）、`scripts/check-ecs-platform.py`（修改，支持 `--base-url`、`--www-host`、`--expect-icp`、`--output` 及安全 Cookie/跳转/备案校验，每函数 ≤ 50 行）、`backend/tests/test_scripts.py`（修改，追加离线单测与 `Caddyfile.https` 规则断言）
+  - **TDD 闭环**：先在 `test_scripts.py` 编写失败测试确认 Red → 实现 → WSL `pytest backend/tests -q` 全绿（含 AST 与脚本门禁）。
+  - **建议 Commit**：`feat(deploy): add www redirect and public HTTPS smoke checks`
+
+- [ ] **T29：ECS 在线备份、同步更新镜像切公网 HTTPS 与完整端到端验收归档**
+  - **改动文件（3）**：`reports/ecs-public-https-smoke.json`（新建，公网端到端实测报告）、`docs/ecs-deployment.md`（修改，更新公网 HTTPS 运行说明与实测记录）、`PROGRESS.md`（修改，更新公网上线与镜像同步状态）
+  - **验证闭环**：ECS 在线备份与 `--verify` 复验 → 本机打包新版源码（复用离线 wheelhouse，不带 `--data`）→ 上传重建镜像并以 `SITE_DOMAIN=wang-ailab.cn` 启用 `compose.yaml` + `compose.https.yaml` → 启动本机 `llama.cpp` 与 `model` 隧道执行公网 `check-ecs-platform.py` 完整验收（云端只读探测 + 本地文字/单图/停止/持久化）→ 归档文档与报告。
+  - **建议 Commit**：`docs(deploy): record wang-ailab.cn public HTTPS launch and smoke evidence`
 

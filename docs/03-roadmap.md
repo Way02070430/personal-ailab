@@ -345,7 +345,7 @@
   - **TDD 闭环**：先追加 `ChatSidebar` 失败断言确认 Red → 实现 → `styleTokens.test.ts`（含视口锁定门禁）与 `npm test && npm run build` 全绿。
   - **建议 Commit**：`feat(frontend): display ICP filing notice in sidebar footer`
 
-- [ ] **T28：配置 `www` 永久重定向并增强公网验收脚本 `scripts/check-ecs-platform.py`**
+- [x] **T28：配置 `www` 永久重定向并增强公网验收脚本 `scripts/check-ecs-platform.py`**
   - **改动文件（3）**：`deploy/Caddyfile.https`（修改，新增 `www.{$SITE_DOMAIN}` → `https://{$SITE_DOMAIN}{uri} 308`）、`scripts/check-ecs-platform.py`（修改，支持 `--base-url`、`--www-host`、`--expect-icp`、`--output` 及安全 Cookie/跳转/备案校验，每函数 ≤ 50 行）、`backend/tests/test_scripts.py`（修改，追加离线单测与 `Caddyfile.https` 规则断言）
   - **TDD 闭环**：先在 `test_scripts.py` 编写失败测试确认 Red → 实现 → WSL `pytest backend/tests -q` 全绿（含 AST 与脚本门禁）。
   - **建议 Commit**：`feat(deploy): add www redirect and public HTTPS smoke checks`

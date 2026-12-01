@@ -223,3 +223,96 @@ def test_all_shell_and_powershell_scripts_enable_strict_error_modes():
         assert "$ErrorActionPreference = 'Stop'" in text, f"{path.name} missing ErrorActionPreference Stop"
 
 
+def test_caddyfile_https_configures_www_permanent_redirect():
+    caddyfile = (ROOT / "deploy/Caddyfile.https").read_text(encoding="utf-8")
+    assert "www.{$SITE_DOMAIN}" in caddyfile
+    assert "redir https://{$SITE_DOMAIN}{uri} 308" in caddyfile
+    assert "{$SITE_DOMAIN}" in caddyfile
+    assert "reverse_proxy 127.0.0.1:18011" in caddyfile
+
+
+def test_check_ecs_platform_parse_args_and_public_verifiers():
+    import httpx
+
+    mod = load_script("check-ecs-platform.py", "check_ecs_platform_mod")
+    defaults = mod.parse_args([])
+    assert defaults.base_url == "http://127.0.0.1:8012"
+    assert defaults.www_host == ""
+    assert defaults.expect_icp == ""
+
+    custom = mod.parse_args(
+        [
+            "--base-url",
+            "https://wang-ailab.cn/",
+            "--www-host",
+            "www.wang-ailab.cn",
+            "--expect-icp",
+            "湘ICP备2026059213号",
+            "--output",
+            "reports/ecs-public-https-smoke.json",
+        ]
+    )
+    assert custom.base_url == "https://wang-ailab.cn"
+    assert custom.www_host == "www.wang-ailab.cn"
+    assert custom.expect_icp == "湘ICP备2026059213号"
+
+    def redirect_handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == "http://wang-ailab.cn/":
+            return httpx.Response(308, headers={"Location": "https://wang-ailab.cn/"})
+        if str(request.url) == "https://www.wang-ailab.cn/":
+            return httpx.Response(308, headers={"Location": "https://wang-ailab.cn/"})
+        return httpx.Response(200)
+
+    redir_info = mod.check_www_redirect(
+        "www.wang-ailab.cn", "https://wang-ailab.cn", transport=httpx.MockTransport(redirect_handler)
+    )
+    assert redir_info["http_to_https_status"] == 308
+    assert redir_info["www_https_status"] == 308
+    assert redir_info["www_location"] == "https://wang-ailab.cn/"
+
+    def bad_redirect_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="no redirect")
+
+    with pytest.raises(AssertionError):
+        mod.check_www_redirect(
+            "www.wang-ailab.cn", "https://wang-ailab.cn", transport=httpx.MockTransport(bad_redirect_handler)
+        )
+
+    def asset_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/":
+            return httpx.Response(200, text='<html><script type="module" src="/assets/index-abc.js"></script></html>')
+        if request.url.path == "/assets/index-abc.js":
+            return httpx.Response(200, text='const icp="湘ICP备2026059213号",u="https://beian.miit.gov.cn/";')
+        return httpx.Response(404)
+
+    with httpx.Client(base_url="https://wang-ailab.cn", transport=httpx.MockTransport(asset_handler)) as client:
+        icp_info = mod.check_icp_notice(client, "湘ICP备2026059213号")
+        assert icp_info["verified_in"] == "/assets/index-abc.js"
+        assert icp_info["miit_url_present"] is True
+        with pytest.raises(AssertionError):
+            mod.check_icp_notice(client, "浙ICP备00000000号")
+
+
+def test_check_ecs_platform_enforces_secure_cookie_on_https():
+    import httpx
+
+    mod = load_script("check-ecs-platform.py", "check_ecs_platform_cookie_mod")
+    insecure_headers = [("set-cookie", "qwen_ecs_session=tok123; HttpOnly; Path=/; SameSite=lax")]
+    secure_headers = [("set-cookie", "qwen_ecs_session=tok123; HttpOnly; Path=/; SameSite=lax; Secure")]
+
+    with httpx.Client(base_url="http://127.0.0.1:8012") as http_client:
+        http_client.cookies.set("qwen_ecs_session", "tok123")
+        res_http = httpx.Response(200, headers=insecure_headers)
+        info_http = mod.check_session_cookie(res_http, http_client, is_https=False)
+        assert info_http["httponly"] is True
+        assert info_http["secure"] is False
+
+    with httpx.Client(base_url="https://wang-ailab.cn") as https_client:
+        https_client.cookies.set("qwen_ecs_session", "tok123")
+        with pytest.raises(AssertionError):
+            mod.check_session_cookie(httpx.Response(200, headers=insecure_headers), https_client, is_https=True)
+        info_https = mod.check_session_cookie(httpx.Response(200, headers=secure_headers), https_client, is_https=True)
+        assert info_https["secure"] is True
+        assert info_https["httponly"] is True
+
+

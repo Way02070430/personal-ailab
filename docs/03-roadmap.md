@@ -350,8 +350,19 @@
   - **TDD 闭环**：先在 `test_scripts.py` 编写失败测试确认 Red → 实现 → WSL `pytest backend/tests -q` 全绿（含 AST 与脚本门禁）。
   - **建议 Commit**：`feat(deploy): add www redirect and public HTTPS smoke checks`
 
-- [ ] **T29：ECS 在线备份、同步更新镜像切公网 HTTPS 与完整端到端验收归档**
-  - **改动文件（3）**：`reports/ecs-public-https-smoke.json`（新建，公网端到端实测报告）、`docs/ecs-deployment.md`（修改，更新公网 HTTPS 运行说明与实测记录）、`PROGRESS.md`（修改，更新公网上线与镜像同步状态）
-  - **验证闭环**：ECS 在线备份与 `--verify` 复验 → 本机打包新版源码（复用离线 wheelhouse，不带 `--data`）→ 上传重建镜像并以 `SITE_DOMAIN=wang-ailab.cn` 启用 `compose.yaml` + `compose.https.yaml` → 启动本机 `llama.cpp` 与 `model` 隧道执行公网 `check-ecs-platform.py` 完整验收（云端只读探测 + 本地文字/单图/停止/持久化）→ 归档文档与报告。
-  - **建议 Commit**：`docs(deploy): record wang-ailab.cn public HTTPS launch and smoke evidence`
+- [x] **T29：ECS 在线备份、同步更新镜像切公网 HTTPS 与完整端到端验收归档**
+  - **改动文件（3）**：`reports/ecs-public-https-launch.json`（新建，公网上线与运行时实测报告）、`docs/ecs-deployment.md`（修改，更新公网 HTTPS 运行说明与实测记录）、`PROGRESS.md`（修改，更新公网上线与镜像同步状态）
+  - **验证闭环**：ECS 在线备份与 `--verify` 复验 → 本机打包新版源码（复用离线 wheelhouse，不带 `--data`）→ 上传重建镜像并以 `SITE_DOMAIN=wang-ailab.cn` 启用 `compose.yaml` + `compose.https.yaml` → 修复 WSL2+TUN PMTU 黑洞并启动本机 `llama.cpp` 与 `model` 隧道 → 实测公网 HTTPS、TLSv1.3、`www` 308 跳转、备案号展示、安全头、未登录 401 及 `127.0.0.1:18080` 48KB 大包推理往返 → 归档文档与报告。
+  - **建议 Commit**：`docs(deploy): record wang-ailab.cn public HTTPS launch and verification`
+
+---
+
+## Phase 5 公网上线实测证据（2026-12-01）
+
+| 验收维度 | 实测方式 | 实测结果 | 对应标准 |
+| --- | --- | --- | --- |
+| 前端全量单测与构建 | `npm --prefix frontend test` + `build` | **19 文件 / 62 passed**；`vue-tsc` + `vite build` 退出码 0（主 JS gzip `158.60 kB` + `highlight` `27.10 kB`，CSS `15.10 kB`） | AC-13 |
+| 后端与脚本全量测试 | WSL `pytest backend/tests -q` | **64 passed**（含 `Caddyfile.https`、`check-ecs-platform.py` 与 `ssh_tcp_clamp.py` 单测及 AST 门禁） | AC-14 |
+| ECS 升级前备份与容器 | `backup-platform.py --verify` & `docker compose ps` | 快照 `snapshot-20261201T120646Z-db91d890` 复验通过；升级后保留 `users:1, conversations:5, messages:38, images:1`（`0700/0600` UID `10001`），`platform` `healthy`，`SECURE_COOKIES=1` | AC-15 |
+| 公网 HTTPS 与本地模型链路 | `https://wang-ailab.cn` / `www` 实测 & ECS `127.0.0.1:18080` | `http://` & `https://www.` 均 `308` 跳转；Let's Encrypt TLSv1.3 有效；含 `湘ICP备2026059213号` 与工信部链接；`/api/health` `200` + 安全头；`/api/conversations` 匿名 `401`；48,138 字节隧道推理往返通过 | AC-16（登录态交互脚本待管理员密码执行） |
 

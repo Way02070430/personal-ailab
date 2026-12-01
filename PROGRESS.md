@@ -1,6 +1,6 @@
 # Personal Qwen 项目进度与交接
 
-更新：2026-11-30（Asia/Hong_Kong）。依据当前源码、锁文件、验收报告及本次复验；历史测试结果不代表服务此刻正在运行。本文不包含密码、API Key 或 SSH 私钥内容。
+更新：2026-12-01（Asia/Hong_Kong）。依据当前源码、锁文件、验收报告及本次实测；历史测试结果不代表服务此刻正在运行。本文不包含密码、API Key、公网裸 IP 或 SSH 私钥内容。
 
 ## 1. 项目目标与当前技术栈
 
@@ -8,10 +8,10 @@
 
 ```text
 本地：浏览器 → Vue 静态资源 / FastAPI :8010 → llama.cpp :8080 → 本地 GPU
-云端私有入口：本机 :8012 → SSH → ECS Caddy :18010 → FastAPI :18011
-                                                   ├─ SQLite / 图片
-                                                   ├─ 云端 Chat Completions API
-                                                   └─ :18080 → SSH → 本机 llama.cpp :8080
+云端公网：浏览器 → https://wang-ailab.cn (Caddy :443 TLS) → FastAPI :18011
+                                                                  ├─ SQLite / 图片 (/var/lib/personal-qwen)
+                                                                  ├─ 云端 Chat Completions API
+                                                                  └─ :18080 → SSH (model) → 本机 llama.cpp :8080
 ```
 
 | 目录/文件 | 实际用途 |
@@ -57,7 +57,8 @@
 
 ### 云端部署、备份与实验
 
-- 杭州 ECS：2 vCPU / 2 GiB、3 Mbps、40 GiB，Ubuntu 24.04；已部署 Docker Engine 29.10.1、Compose 5.8.0、Caddy 2.11.9。**2026-11-29 本次远程复验：Compose 配置有效，Caddy running、platform healthy，Caddy 回环入口健康返回 OK。**
+- 杭州 ECS：2 vCPU / 2 GiB、3 Mbps、40 GiB，Ubuntu 24.04；已部署 Docker Engine 29.10.1、Compose 5.8.0、Caddy 2.11.9。**2026-12-01 公网 HTTPS 上线实测**：已完成升级前在线备份与恢复复验（`snapshot-20261201T120646Z-db91d890`），同步升级新版模块化后端 + AI Lab 前端 + `湘ICP备2026059213号` 备案号展示（登录页 & 侧边栏底部，链接 `https://beian.miit.gov.cn/`），启用 `deploy/compose.yaml` + `deploy/compose.https.yaml`（`PERSONAL_QWEN_SECURE_COOKIES=1`，停用 `:18010` 私有查看端口）。实测 `http://wang-ailab.cn/` 与 `https://www.wang-ailab.cn/` 均返回 `308` 跳转至 `https://wang-ailab.cn/`，Let's Encrypt TLSv1.3 证书有效，`/api/health` 返回 `200 ok` 与安全头，未登录 `/api/conversations` 返回 `401`，本机 `Qwen3.5-9B` 与 `model` 隧道打通（`127.0.0.1:18080/health` `ok` 且完成 48,138 字节推理往返），证据见 `reports/ecs-public-https-launch.json`。
+- **WSL2 + 虚拟网卡 TUN PMTU 修复**：`scripts/serve-ecs-link.sh` 接入 `scripts/ssh_tcp_clamp.py`（`TCP_MAXSEG=1360` + `KexAlgorithms=curve25519-sha256,ecdh-sha2-nistp256`），`scripts/check-ecs-platform.py` 同步对 HTTP 客户端设置连接前 `TCP_MAXSEG=1360` 钳位，解决 Windows Clash TUN 镜像 `mtu 9000` 网卡导致的 SSH/TLS 大包黑洞卡死问题。
 - ECS 源码 `/opt/personal-qwen/app`，持久数据 `/var/lib/personal-qwen`。平台 UID 10001、只读根文件系统、单 worker，平台/Caddy 内存限制分别为 768/128 MiB；应用端口均绑定回环。两条受限 SSH 隧道的端口限制及禁止 shell 已验收，见 `reports/ecs-link-restrictions.json`。
 - 原有数据已迁移到 ECS，之后本地与 ECS 的账号、历史、配置各自独立，不自动同步。云端真实文字、图片、停止及持久化历史验收通过，见 `reports/ecs-platform-smoke.json`。
 - 在线备份脚本 `scripts/backup-platform.py` 已上传 ECS `/opt/personal-qwen/setup/`，通过文件哈希、SQLite 完整性、归属/附件检查和隔离恢复；2026-11-28 快照含 1 个账号、4 段会话、36 条消息、1 张图片。副本移除登录会话，不影响生产登录；证据 `reports/ecs-backup-verification.json`。这不是异机灾备。
@@ -68,10 +69,10 @@
   - **后端（T01–T06）**：拆分为 11 个扁平模块（保持 API、SQLite 与 `Dockerfile` 扁平拷贝兼容），消除本地探测空 `except: pass` 并以单测锁死 AST 质量门禁。
   - **前端（T07–T14 & T14a–T14z）**：建立 `vitest@5.1.2` + `jsdom@31.0.1` + `@vue/test-utils@2.6.0` 测试体系；强类型化 `api.ts`、拆分 `useModelStatus` / `useChatSession` 与 `ChatSidebar` / `ChatMessageList` / `ChatComposer`；完成 **AI Lab** 品牌更名（保留 `Qwen3.5-9B` 模型名）、8 层设计令牌 CSS、三态深色模式（`ai-lab-theme`）、移动端抽屉与安全区适配、`highlight.js@11.12.0` 核心 16 语言代码高亮与一键复制、粘贴/拖拽图片、统一 `ModalShell` 弹窗、全局快捷键，以及 CSS Grid 视口滚动与底部输入框锁定修复。
   - **脚本（T15–T22）**：抽离 `scripts/process_control.py` 复用进程停止逻辑，拆分 `backup-platform.py` 与 `benchmark-inference.py` 超长函数，为全部顶层脚本补齐 `__main__` 守卫并通过全量脚本导入/函数长度/严格模式单测。
-- **2026-11-30 本次实测复验**：
-  - 后端 + 脚本（WSL venv `pytest backend/tests -q`）：**60 passed**（原有 33 + 后端单测/AST 18 + 脚本单测/门禁 9）。
-  - 前端（`npm test && npm run build`）：**18 文件 / 53 passed**；`vue-tsc --noEmit && vite build` 退出码 0（JS gzip `183.84 kB`，较 T14 基线 `153.67 kB` 增量 `+30.17 kB ≤ 60 kB`；CSS gzip `14.96 kB`）。
-  - 本机端到端试用：会话内拉起本机 `:8010` 平台与 `:8080` `Qwen3.5-9B`（`/health` `ok`、`vision=True`、`n_ctx=32768`），实测页面加载、长输出滚动与底部输入正常。本次未重新执行 ECS 远程复验、长输出 12K 压测或付费云端聊天；ECS 容器当前仍运行重构前镜像，未自动更新。
+- **2026-12-01 Phase 5 公网 HTTPS 上线实测复验（T25–T29 全部完成）**：
+  - 后端 + 脚本（WSL venv `pytest backend/tests -q`）：**64 passed**（原有 33 + 后端单测/AST 18 + 脚本单测/门禁 13）。
+  - 前端（`npm test && npm run build`）：**19 文件 / 62 passed**；`vue-tsc --noEmit && vite build` 退出码 0（主 JS gzip `158.60 kB` + 懒加载 `highlight` gzip `27.10 kB`，CSS gzip `15.10 kB`）。
+  - 本次已拉起本机 `Qwen3.5-9B`（`:8080`）与 `model` SSH 隧道，ECS 容器运行最新镜像与 HTTPS 配置；带管理员密码的交互式 `scripts/check-ecs-platform.py --base-url https://wang-ailab.cn ...` 冒烟留待管理员按需本地输入密码执行（不产生付费云端生成）。
 
 ## 3. 环境与启动方式
 
@@ -164,19 +165,19 @@ npm run build
 
 ## 4. 未完成项与已知问题
 
-- **公网未开放：**域名 `wang-ailab.cn` 已实名认证，用户已提交 ICP 备案；截至本次没有审核通过/备案号的新证据。`deploy/compose.https.yaml`、`Caddyfile.https` 已准备并做过配置校验，但没有实际公网证书、HTTPS 和备案号展示验收。私有入口 8012 仍依赖本机查看隧道。
+- **公网已上线（2026-12-01）：**`https://wang-ailab.cn` 与 `www.wang-ailab.cn`（308 跳转）已启用自动 HTTPS、安全 Cookie 与 `湘ICP备2026059213号` 备案号展示；**公安联网备案尚未办理**。原 `:8012` / `:18010` 私有查看入口已停用。如需补充带登录态的完整自动化报告，可在管理员终端输入密码运行 `scripts/check-ecs-platform.py --base-url https://wang-ailab.cn --www-host www.wang-ailab.cn --expect-icp 湘ICP备2026059213号 --output reports/ecs-public-https-smoke.json`（不触发付费云端生成）。
 - **Profiler 阻塞：**Nsight Compute 2025.1.1 报 `LibraryNotLoaded`；Nsight Systems 2024.6.2 产物没有 CUDA kernel 数据，见 `reports/profiling-status.json`。没有有效引擎 kernel 占比/DRAM 吞吐证据，不能断言显存带宽已是瓶颈；尚未做生产内核修改或证明模型加速。
 - **迁移不可只带源码：**模型、venv、引擎二进制、SQLite、密钥、隧道配置和离线 wheelhouse 分散在源码外/忽略目录，须按 `docs/migration-checklist.md` 独立迁移或重建；当前尚未在全新机器上完整演练迁移。本地与 ECS 的账号、对话、配置不自动同步，不能用旧初始迁移包覆盖当前云端数据。
 - **备份仍有限：**仅手工同机快照/隔离恢复，尚无定时任务、保留策略、异机副本或正式生产整库回滚验收；在线双库与附件不是跨文件原子快照，附件并发删除会使备份失败，需要重试。已领取云备份的免费范围/超额规则仍待核对。
 - **产品与评测边界：**无 RAG、文档上传检索、自动搜索、工具调用、多服务自动路由；只支持一个可配置云端连接。上下文溢出要求新建会话，未自动裁剪/摘要；没有公开注册、邮件找回或专用管理员恢复界面。真实多用户负载、长历史/图片性能、质量评测与费用预算未完成。
 - **测试依赖提示：**本次 60 项后端与脚本测试通过，但仍存在 Starlette 对 httpx `TestClient` 的历史弃用警告；暂未升级/迁移该依赖。不能把单测通过等同于新机器或 ECS 端到端推理已复验。
-- **ECS 镜像尚未同步新版前端/后端：**2026-11-30 的后端模块化与 AI Lab 前端改版目前仅在本机验证并推送至 GitHub，尚未重新打包上传并重建 ECS 容器（更新时须保持 ECS 持久数据目录 `/var/lib/personal-qwen` 不被覆盖）。
+- **ECS 镜像已同步（2026-12-01）：**ECS 已同步更新为最新模块化后端 + AI Lab 前端 + ICP 备案号展示镜像，并完整保留 `/var/lib/personal-qwen` 存量数据。
 - **历史报告口径说明：**`README.md`、`GEMINI.md`、`docs/01~03-*.md`、`docs/qwen3.5-9b.md` 与 `docs/ecs-deployment.md` 已同步为当前状态（并移除文档中的裸公网 IP）；早期带日期报告（如 2026-11-27 记录的 30 项后端测试）保留为历史证据，当前真实状态以本文、代码和最新复验为准。
 
 ## 5. 下一步具体任务（按优先级）
 
-1. **P0（已完成并推送远端）：SDD + TDD 规范基线、全仓代码整理与 AI Lab 前端改版。**已完成项目规则（`GEMINI.md` / `.agents/rules/`）、三份 SDD 规格文档、50/50 项原子任务重构及全量门禁复验（后端 60 passed / 前端 53 passed / `nvcc` 编译通过）并同步至 GitHub。可选收尾：按需清理已合并的临时 worktree `refactor_frontend_ui`，以及按需打包更新杭州 ECS 镜像。
-2. **P1：完成公网接入（依赖备案通过）。**确认备案结果后，处理 DNS/安全组，启用 `deploy/compose.https.yaml` 与 `Caddyfile.https`，设置 `SITE_DOMAIN` 和安全 Cookie；在前端增加备案号展示，再用 `scripts/check-ecs-platform.py` 验证登录、图片、流式停止及持久化。当前不要把配置文件存在写成 HTTPS 已上线。
+1. **P0（已完成）：SDD + TDD 规范基线、全仓代码整理与 AI Lab 前端改版。**已完成项目规则、三份 SDD 规格文档与 50/50 项原子重构任务。
+2. **P1（已完成，仅公安联网备案待后续补齐）：公网 HTTPS 上线（`https://wang-ailab.cn`）。**已完成 ICP 备案号展示、DNS/安全组配置、Caddy 自动 HTTPS 与 `www` 308 跳转、ECS 备份升级、WSL2/TUN `TCP_MAXSEG=1360` 隧道修复及公网可用性实测（`reports/ecs-public-https-launch.json`）。后续仅剩公安联网备案办理，以及管理员按需运行一次交互式 `check-ecs-platform.py` 登录态烟雾存档。
 3. **P1：取得有效 profiling 数据。**围绕 `reports/profiling-status.json`、`labs/cuda-memory/` 排查 WSL/驱动/分析工具兼容性；先用小实验验证 CUDA trace/counter 可用，再在维护窗口测引擎。拿到算子耗时后，再读/改 `ggml-cuda.cu`、`mmvq.cu` 或 `mmq.cu` 对应路径，并保留基准与正确性对照。
 4. **P2：补真实使用场景评测。**扩展 `scripts/benchmark-inference.py` 或新增场景脚本，覆盖连续追问、会话切换、缓存失效、长输出和两个用户；分别记录排队、首段文字、生成速度、显存、成功率及质量。保留当前报告作基线，不把独立 CUDA 实验或缓存命中倍率当成整体收益。
 5. **P2：完善可恢复运维与后续功能迭代。**基于 `scripts/backup-platform.py`、`docs/ecs-deployment.md` 增加定时/保留策略和经核对成本的异机备份，演练完整恢复；检查云备份权益范围；安排处理 `TestClient` 弃用告警。后续新功能（如“重新生成回答 / 编辑已发送消息”或重启 RAG）均按 SDD+TDD 流程单独立项推进。

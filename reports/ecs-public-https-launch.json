@@ -1,0 +1,110 @@
+{
+  "verified_at": "2026-12-01T12:47:53Z",
+  "domain": "wang-ailab.cn",
+  "www_domain": "www.wang-ailab.cn",
+  "pre_upgrade_backup": {
+    "snapshot": "/var/lib/personal-qwen/backups/snapshot-20261201T120646Z-db91d890",
+    "restored_in_isolated_directory": true,
+    "file_hashes_verified": true,
+    "sqlite_integrity_verified": true,
+    "owners_and_images_verified": true,
+    "counts": {
+      "users": 1,
+      "conversations": 4,
+      "messages": 36,
+      "images": 1,
+      "sessions": 0
+    }
+  },
+  "redirects": {
+    "http_to_https_status": 308,
+    "www_https_status": 308,
+    "www_location": "https://wang-ailab.cn/"
+  },
+  "tls": {
+    "version": "TLSv1.3",
+    "issuer": {
+      "countryName": "US",
+      "organizationName": "Let's Encrypt",
+      "commonName": "YE2"
+    },
+    "subject": {
+      "commonName": "wang-ailab.cn"
+    },
+    "san": [
+      "wang-ailab.cn"
+    ],
+    "notBefore": "Dec  1 11:11:55 2026 GMT",
+    "notAfter": "Mar  1 11:11:54 2027 GMT"
+  },
+  "icp_filing": {
+    "icp_number": "湘ICP备2026059213号",
+    "miit_url_present": true,
+    "verified_in": "/assets/index-C0OU_pQn.js"
+  },
+  "health": {
+    "status_code": 200,
+    "body": {
+      "status": "ok"
+    },
+    "security_headers": {
+      "x-content-type-options": "nosniff, nosniff",
+      "x-frame-options": "DENY",
+      "referrer-policy": "same-origin"
+    }
+  },
+  "anonymous_conversations_status": 401,
+  "ecs_runtime": {
+    "containers": [
+      {
+        "name": "personal-qwen-caddy-1",
+        "service": "caddy",
+        "state": "running",
+        "health": ""
+      },
+      {
+        "name": "personal-qwen-platform-1",
+        "service": "platform",
+        "state": "running",
+        "health": "healthy"
+      }
+    ],
+    "secure_cookies_env": "1",
+    "private_18010_listening": false,
+    "data_permissions": {
+      "personal-qwen": {
+        "mode": "0o700",
+        "uid": 10001
+      },
+      "app.sqlite3": {
+        "mode": "0o600",
+        "uid": 10001
+      },
+      "auth.sqlite3": {
+        "mode": "0o600",
+        "uid": 10001
+      },
+      "cloud-credential.json": {
+        "mode": "0o600",
+        "uid": 10001
+      }
+    },
+    "preserved_counts": {
+      "users": 1,
+      "conversations": 5,
+      "messages": 38,
+      "images": 1
+    }
+  },
+  "local_model_tunnel": {
+    "health": {
+      "status": "ok"
+    },
+    "large_payload_bytes": 48138,
+    "large_payload_reply": "隧道正常",
+    "health_after_large_payload": {
+      "status": "ok"
+    }
+  },
+  "authenticated_smoke_note": "Interactive admin-password check-ecs-platform.py run left for user execution via hidden password prompt; paid_cloud_generations: 0."
+}

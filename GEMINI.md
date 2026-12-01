@@ -68,3 +68,4 @@
 - `Dockerfile` 使用 `COPY backend/*.py /app/backend/`（仅扁平拷贝，不递归子目录），且仅拷贝 `scripts/manage-accounts.py` 与 `scripts/configure-cloud-key.py` 至容器 `/app/scripts/`；新增后端模块必须保持在 `backend/*.py` 扁平层级，且上述两个脚本不得依赖 `scripts/` 内其他自定义模块。
 - 前端测试环境锁定 `jsdom`（禁止切换回 `happy-dom`）：`happy-dom` 的 `NodeIterator` 未在遍历 `removeChild` 时按标准调整游标，会导致 `DOMPurify.sanitize()` 提前中止并漏检 XSS。
 - 视口锁定型 CSS Grid 布局（`.workspace` `height: 100dvh; overflow: hidden`）必须声明 `grid-template-rows: minmax(0, 1fr)`，且网格子项 `.main-panel` / `.sidebar` 必须声明 `min-height: 0; overflow: hidden`，否则长输出会撑高网格行并裁切底部输入框、阻塞滚动。
+- Windows 开启 Clash TUN 虚拟网卡时，WSL2 会镜像出 `mtu 9000` 的 `eth1` 并接管默认路由，导致对外 SSH（含 OpenSSH 9.6 默认 `sntrup761` 密钥交换）与 TLS/大包触发 PMTU 黑洞；必须在 `socket.connect()` **之前**设置 `TCP_MAXSEG=1360`（见 `scripts/ssh_tcp_clamp.py` 与 `scripts/check-ecs-platform.py` 的 `_ClampedBackend`；`httpcore` 内置 `socket_options` 在 `connect()` 之后才执行，对 Linux SYN MSS 协商无效）。

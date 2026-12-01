@@ -335,7 +335,7 @@
   - **TDD 闭环**：先编写失败单测断言 `IcpFooter` 渲染 `湘ICP备2026059213号`、链接 `https://beian.miit.gov.cn/`、`target="_blank"`、`rel="noopener noreferrer"` 及 `auth`/`sidebar` 变体类 → 实现 → `npm test && npm run build` 全绿。
   - **建议 Commit**：`feat(frontend): add ICP filing constants and IcpFooter component`
 
-- [ ] **T26：在登录页 `AuthGate.vue` 挂载 ICP 备案页脚与令牌样式**
+- [x] **T26：在登录页 `AuthGate.vue` 挂载 ICP 备案页脚与令牌样式**
   - **改动文件（3）**：`frontend/src/AuthGate.vue`（修改，挂载 `<IcpFooter variant="auth" />`）、`frontend/src/auth.css`（修改，调整 `.auth-page` 布局并增加 `.icp-footer--auth` 令牌样式）、`frontend/tests/IcpFooter.test.ts`（修改，追加 `AuthGate` 未登录页展示断言）
   - **TDD 闭环**：先追加 `AuthGate` 失败断言确认 Red → 实现 → `styleTokens.test.ts` 与 `npm test && npm run build` 全绿。
   - **建议 Commit**：`feat(frontend): display ICP filing notice on sign-in screen`

@@ -1,7 +1,12 @@
-import { describe, expect, test } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import AuthGate from '../src/AuthGate.vue'
 import IcpFooter from '../src/components/IcpFooter.vue'
 import { ICP_FILING_NUMBER, ICP_FILING_URL } from '../src/brand'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('IcpFooter (FR-8.1, AC-13)', () => {
   test('exports exact ICP filing number and MIIT link constants', () => {
@@ -25,5 +30,21 @@ describe('IcpFooter (FR-8.1, AC-13)', () => {
   test('supports sidebar variant class', () => {
     const wrapper = mount(IcpFooter, { props: { variant: 'sidebar' } })
     expect(wrapper.classes()).toContain('icp-footer--sidebar')
+  })
+
+  test('renders ICP filing footer at bottom of unauthenticated sign-in page (AuthGate)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ user: null, setup_required: false }), { status: 200 }),
+    )
+    const wrapper = mount(AuthGate)
+    await flushPromises()
+
+    const footer = wrapper.get('footer.icp-footer.icp-footer--auth')
+    const link = footer.get('a')
+    expect(link.text()).toBe('湘ICP备2026059213号')
+    expect(link.attributes('href')).toBe('https://beian.miit.gov.cn/')
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+    wrapper.unmount()
   })
 })

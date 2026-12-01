@@ -4,6 +4,7 @@ import { api } from './api'
 import type { User } from './api'
 import { BRAND_TAGLINE } from './brand'
 import BrandMark from './components/BrandMark.vue'
+import IcpFooter from './components/IcpFooter.vue'
 import App from './App.vue'
 
 const user = ref<User | null>(null)
@@ -133,5 +134,6 @@ onBeforeUnmount(() => window.removeEventListener('qwen-session-expired', expired
         <p class="auth-footnote">仅限受邀使用。需要账号或忘记密码，请联系管理员。</p>
       </form>
     </section>
+    <IcpFooter variant="auth" />
   </main>
 </template>

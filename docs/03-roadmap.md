@@ -340,7 +340,7 @@
   - **TDD 闭环**：先追加 `AuthGate` 失败断言确认 Red → 实现 → `styleTokens.test.ts` 与 `npm test && npm run build` 全绿。
   - **建议 Commit**：`feat(frontend): display ICP filing notice on sign-in screen`
 
-- [ ] **T27：在侧边栏 `ChatSidebar.vue` 挂载 ICP 备案页脚与令牌样式**
+- [x] **T27：在侧边栏 `ChatSidebar.vue` 挂载 ICP 备案页脚与令牌样式**
   - **改动文件（3）**：`frontend/src/components/ChatSidebar.vue`（修改，在 `<UserMenu />` 下方挂载 `<IcpFooter variant="sidebar" />`）、`frontend/src/styles/layout.css`（修改，补充 `.icp-footer` 与 `.icp-footer--sidebar` 令牌样式）、`frontend/tests/IcpFooter.test.ts`（修改，追加 `ChatSidebar` 展示断言）
   - **TDD 闭环**：先追加 `ChatSidebar` 失败断言确认 Red → 实现 → `styleTokens.test.ts`（含视口锁定门禁）与 `npm test && npm run build` 全绿。
   - **建议 Commit**：`feat(frontend): display ICP filing notice in sidebar footer`

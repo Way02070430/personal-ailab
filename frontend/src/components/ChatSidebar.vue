@@ -4,6 +4,7 @@ import { Plus, Search, MessageSquare, X, Cpu, ChevronDown, Cloud } from '@lucide
 import type { Conversation, ModelStatus, Provider, User } from '../api'
 import type { ThemePreference } from '../theme'
 import BrandMark from './BrandMark.vue'
+import IcpFooter from './IcpFooter.vue'
 import UserMenu from './UserMenu.vue'
 
 defineProps<{
@@ -102,5 +103,6 @@ defineExpose({ focusSearch })
       @logout="emit('logout')"
       @update:theme="emit('update:theme', $event)"
     />
+    <IcpFooter variant="sidebar" />
   </aside>
 </template>

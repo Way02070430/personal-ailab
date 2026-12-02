@@ -166,7 +166,7 @@ npm run build
 ## 4. 未完成项与已知问题
 
 - **公网已上线（2026-12-01）：**`https://wang-ailab.cn` 与 `www.wang-ailab.cn`（308 跳转）已启用自动 HTTPS、安全 Cookie 与 `湘ICP备2026059213号` 备案号展示；**公安联网备案尚未办理**。原 `:8012` / `:18010` 私有查看入口已停用。如需补充带登录态的完整自动化报告，可在管理员终端输入密码运行 `scripts/check-ecs-platform.py --base-url https://wang-ailab.cn --www-host www.wang-ailab.cn --expect-icp 湘ICP备2026059213号 --output reports/ecs-public-https-smoke.json`（不触发付费云端生成）。
-- **Profiler 工具链已打通，引擎实测待执行（2026-12-02）：**已定位旧阻塞为驱动 `621.01`（CUDA 13.5）与 CUDA 12.8 附带旧版 `nsys 2024.6.2`/`ncu 2025.1.1` 不兼容。在不改动 CUDA 12.8 与驱动的前提下，WSL2 并存安装 `/opt/nvidia/nsight-systems/2026.1.3/bin/nsys` 与 `/opt/nvidia/nsight-compute/2026.2.1/ncu` 并开启 Windows GPU 性能计数器权限，已在 `labs/cuda-memory/access` 小实验上实测打通 CUDA kernel 耗时（322 次调用）与真实硬件 DRAM 计数器（`stride=1` `272.4 MB` / `88.17%` 峰值 vs `stride=32` `3,556.8 MB` / `38.07%` 峰值），证据见 `reports/profiling-status.json`。`llama.cpp` 引擎的算子耗时与 DRAM 吞吐尚待在维护窗口采集，尚未做生产内核修改或证明模型加速。
+- **Profiler 工具链与 `llama.cpp` 引擎瓶颈已实测落盘（2026-12-02）：**在不改动 CUDA 12.8 与驱动 `621.01` 的前提下，WSL2 并存安装 `/opt/nvidia/nsight-systems/2026.1.3/bin/nsys` 与 `/opt/nvidia/nsight-compute/2026.2.1/ncu` 并开启 Windows GPU 性能计数器权限，先后完成 `labs/cuda-memory/access`（`reports/profiling-status.json`）与 `Qwen3.5-9B Q4_K_M` 引擎实测（`reports/engine-profiling.json`）。实测证实：**Prefill（`pp2048`）**由 `mul_mat_q` 占 82.1%（DRAM 仅 12.06%、L2 命中 89.21%、SM 50.46%，计算/复用主导）；**Decode（`tg128`，展开 CUDA Graph 节点）**由 `mul_mat_vec_q` 独占 90.1%，核心 `Q4_K` 算子 DRAM 峰值利用率已高达 **93.43%**（~418 GB/s / 448 GB/s）、SM 仅 46.41%，实锤为**显存带宽受限**。尚未修改 `third_party/llama.cpp` 源码或宣称模型加速。
 - **迁移不可只带源码：**模型、venv、引擎二进制、SQLite、密钥、隧道配置和离线 wheelhouse 分散在源码外/忽略目录，须按 `docs/migration-checklist.md` 独立迁移或重建；当前尚未在全新机器上完整演练迁移。本地与 ECS 的账号、对话、配置不自动同步，不能用旧初始迁移包覆盖当前云端数据。
 - **备份仍有限：**仅手工同机快照/隔离恢复，尚无定时任务、保留策略、异机副本或正式生产整库回滚验收；在线双库与附件不是跨文件原子快照，附件并发删除会使备份失败，需要重试。已领取云备份的免费范围/超额规则仍待核对。
 - **产品与评测边界：**无 RAG、文档上传检索、自动搜索、工具调用、多服务自动路由；只支持一个可配置云端连接。上下文溢出要求新建会话，未自动裁剪/摘要；没有公开注册、邮件找回或专用管理员恢复界面。真实多用户负载、长历史/图片性能、质量评测与费用预算未完成。
@@ -178,6 +178,6 @@ npm run build
 
 1. **P0（已完成）：SDD + TDD 规范基线、全仓代码整理与 AI Lab 前端改版。**已完成项目规则、三份 SDD 规格文档与 50/50 项原子重构任务。
 2. **P1（已完成，仅公安联网备案待后续补齐）：公网 HTTPS 上线（`https://wang-ailab.cn`）。**已完成 ICP 备案号展示、DNS/安全组配置、Caddy 自动 HTTPS 与 `www` 308 跳转、ECS 备份升级、WSL2/TUN `TCP_MAXSEG=1360` 隧道修复及公网可用性实测（`reports/ecs-public-https-launch.json`）。后续仅剩公安联网备案办理，以及管理员按需运行一次交互式 `check-ecs-platform.py` 登录态烟雾存档。
-3. **P1（工具链已打通，进入引擎实测阶段）：抓取 `llama.cpp` 有效 profiling 数据。**已用 `nsys 2026.1.3` + `ncu 2026.2.1` 在 `labs/cuda-memory/access` 验证时间线与硬件 DRAM 计数器可用；下一步在空闲维护窗口抓取受控 `Qwen3.5-9B`（prefill / decode）算子耗时占比与顶层 kernel DRAM/L2 指标，再读/改 `ggml-cuda.cu`、`mmvq.cu` 或 `mmq.cu` 对应路径，并保留基准与正确性对照。
+3. **P1（已完成）：取得有效 CUDA Profiling 与 `llama.cpp` 瓶颈实测数据。**已用 `nsys 2026.1.3`（含 `--cuda-graph-trace=node`）与 `ncu 2026.2.1` 完成小实验与 `Qwen3.5-9B` Prefill/Decode 算子占比及硬件 DRAM/SM/L2 计数器采集（`reports/profiling-status.json`、`reports/engine-profiling.json`），实锤证实 Decode 为显存带宽受限（Top-1 `mul_mat_vec_q` 已达 93.43% 峰值带宽）。
 4. **P2：补真实使用场景评测。**扩展 `scripts/benchmark-inference.py` 或新增场景脚本，覆盖连续追问、会话切换、缓存失效、长输出和两个用户；分别记录排队、首段文字、生成速度、显存、成功率及质量。保留当前报告作基线，不把独立 CUDA 实验或缓存命中倍率当成整体收益。
 5. **P2：完善可恢复运维与后续功能迭代。**基于 `scripts/backup-platform.py`、`docs/ecs-deployment.md` 增加定时/保留策略和经核对成本的异机备份，演练完整恢复；检查云备份权益范围；安排处理 `TestClient` 弃用告警。后续新功能（如“重新生成回答 / 编辑已发送消息”或重启 RAG）均按 SDD+TDD 流程单独立项推进。

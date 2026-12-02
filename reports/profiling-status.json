@@ -40,7 +40,8 @@
     }
   },
   "effective_kernel_profile_available": true,
-  "engine_kernel_profile_captured": false,
+  "engine_kernel_profile_captured": true,
+  "engine_profile_report": "reports/engine-profiling.json",
   "production_model_restarted": false,
   "driver_or_cuda_changed": false
 }

@@ -71,6 +71,13 @@ wsl -d Ubuntu-24.04 -- bash /mnt/d/code/personal-qwen/scripts/run-cuda-memory.sh
 
 当前可以确认长输入增加 prefill 等待、生成阶段约 60 tokens/s，前缀命中能减少重复输入处理。显存访问成本是值得验证的假设，但还不能断言生成已被显存带宽限制。
 
-实测工具限制：Nsight Compute 2025.1.1 在 WSL 报 `LibraryNotLoaded`；Nsight Systems 2024.6.2 虽生成报告，但导出提示没有 CUDA kernel 数据。因此本轮没有有效的引擎 kernel 占比、DRAM 吞吐或 occupancy 测量；没有据此选择要改的内核。详见 `reports/profiling-status.json`。下一步先核对分析工具与当前驱动的兼容性，再在空闲维护窗口抓取受控引擎工作负载；不为抓数据而更换正在工作的 CUDA/驱动。
+- **2026-11-28 历史阻塞**：CUDA 12.8 附带的旧版 `nsys 2024.6.2`（`CUPTI_ERROR_INVALID_DEVICE`）与 `ncu 2025.1.1`（`LibraryNotLoaded`）不支持驱动 `621.01` 暴露的 CUDA 13.5 接口。
+- **2026-12-02 已打通独立小实验 Profiling（未改动 CUDA 12.8 或驱动 `621.01`）**：
+  - 在 WSL2 并存安装独立版 `/opt/nvidia/nsight-systems/2026.1.3/bin/nsys` 与 `/opt/nvidia/nsight-compute/2026.2.1/ncu`，并在 Windows NVIDIA 控制面板开启「允许所有用户访问 GPU 性能计数器」。
+  - `nsys 2026.1.3` 在 `labs/cuda-memory/access` 上成功抓取全部 322 次 `copy_add` CUDA kernel 调用（Min `0.676 ms` / Max `26.039 ms`）。
+  - `ncu 2026.2.1` 实测硬件计数器对照（理论读写 `268.4 MB`）：
+    - `stride=1` 合并访存：真实 `dram__bytes.sum = 272.4 MB`（理论的 `1.01×`）、`dram__throughput = 88.17%`、`gpu__time_duration = 0.690 ms`、`sm__warps_active = 84.76%`、`L2 命中率 0.07%`。
+    - `stride=32` 跨步访存：真实 `dram__bytes.sum = 3,556.8 MB`（流量放大 **`13.1×`**）、`dram__throughput = 38.07%`、`gpu__time_duration = 24.566 ms`（慢 `35.6×`）、`sm__warps_active = 79.70%`、`L2 命中率 5.59%`。
+  - 实测证据见 `reports/profiling-status.json`。**目前仅在独立小实验验证了工具链，`llama.cpp` 生产引擎的算子耗时与硬件计数器尚未抓取**，下一步应在空闲维护窗口采集受控 `llama.cpp`（prefill / decode）工作负载。
 
-拿到证据之后：按耗时占比选择一个算子，先读懂 C++ 调度和 CUDA kernel；修改后用相同输入、输出长度、精度和预热规则 A/B 比较，并检查正确性。参数或 kernel 的微基准提升之后，还要回到真实平台测端到端收益。没有质量评测时，不用更低量化精度换来的速度宣称“无损优化”。
+拿到引擎算子证据之后：按耗时占比选择一个算子，先读懂 C++ 调度和 CUDA kernel；修改后用相同输入、输出长度、精度和预热规则 A/B 比较，并检查正确性。参数或 kernel 的微基准提升之后，还要回到真实平台测端到端收益。没有质量评测时，不用更低量化精度换来的速度宣称“无损优化”。

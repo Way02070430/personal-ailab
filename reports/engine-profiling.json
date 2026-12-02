@@ -1,0 +1,135 @@
+{
+  "checked_at": "2026-12-02T03:11:01Z",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "compute_capability": "12.0",
+  "driver_version": "621.01",
+  "driver_cuda_version": "13.5",
+  "toolkit_version": "12.8",
+  "llama_cpp_commit": "2a8bf0f593472159d8805e9c2a6efb482634db05",
+  "model": {
+    "type": "qwen35 9B Q4_K - Medium",
+    "size_bytes": 5669554176,
+    "params": 8953803264,
+    "n_gpu_layers": 99
+  },
+  "tools": {
+    "nsys": "/opt/nvidia/nsight-systems/2026.1.3/bin/nsys (2026.1.3.425-261338342291v0)",
+    "ncu": "/opt/nvidia/nsight-compute/2026.2.1/ncu (2026.2.1.5-1)"
+  },
+  "prefill_pp2048_nsys": {
+    "command": "llama-bench -ngl 99 -p 2048 -n 0 -r 1",
+    "throughput_tokens_per_s": 2998.91,
+    "avg_ms": 682.91,
+    "report_path": "/home/pc/.cache/personal-qwen/profiling/qwen35-prefill-2048.nsys-rep",
+    "kernel_families_pct": {
+      "mul_mat_q_total": 82.1,
+      "mul_mat_q_q4_k": 55.4,
+      "mul_mat_q_q5_k": 14.2,
+      "mul_mat_q_q6_k": 11.9,
+      "mul_mat_q_q8_0": 0.6,
+      "gated_delta_net_mma": 4.8,
+      "quantize_mmq_q8_1": 3.0,
+      "flash_attn_ext_f16": 1.2
+    },
+    "top_kernels": [
+      { "name": "mul_mat_q<Q4_K, 128, fused=1>", "pct": 36.6, "total_ns": 412001191, "instances": 217 },
+      { "name": "mul_mat_q<Q4_K, 128, fused=0>", "pct": 18.8, "total_ns": 211951912, "instances": 469 },
+      { "name": "mul_mat_q<Q5_K, 128, fused=0>", "pct": 14.2, "total_ns": 160467416, "instances": 336 },
+      { "name": "mul_mat_q<Q6_K, 128, fused=0>", "pct": 11.9, "total_ns": 133742291, "instances": 140 },
+      { "name": "ggml_cuda_gated_delta_net_mma::gdn_single", "pct": 4.8, "total_ns": 53957661, "instances": 168 }
+    ]
+  },
+  "decode_tg128_nsys_graph_nodes": {
+    "command": "llama-bench -ngl 99 -p 0 -n 128 -r 1 (nsys --cuda-graph-trace=node)",
+    "throughput_tokens_per_s": 61.2,
+    "avg_ms": 2091.35,
+    "report_path": "/home/pc/.cache/personal-qwen/profiling/qwen35-decode-128-nodes.nsys-rep",
+    "kernel_families_pct": {
+      "mul_mat_vec_q_total": 90.1,
+      "mul_mat_vec_q_q4_k": 49.3,
+      "mul_mat_vec_q_q6_k": 25.2,
+      "mul_mat_vec_q_q5_k": 14.6,
+      "mul_mat_vec_q_q8_0": 1.0,
+      "quantize_q8_1": 2.8,
+      "rms_norm_f32": 1.7,
+      "gated_delta_net_and_ssm_conv": 1.0,
+      "flash_attn_ext_vec_short_ctx": 0.4
+    },
+    "top_kernels": [
+      { "name": "mul_mat_vec_q<Q4_K, ncols=1, fused=1>", "pct": 41.7, "total_ns": 893677696, "instances": 7095 },
+      { "name": "mul_mat_vec_q<Q6_K, ncols=1, fused=0>", "pct": 14.2, "total_ns": 304747199, "instances": 774 },
+      { "name": "mul_mat_vec_q<Q6_K, ncols=1, fused=1>", "pct": 11.0, "total_ns": 235265951, "instances": 2064 },
+      { "name": "mul_mat_vec_q<Q5_K, ncols=1, fused=0>", "pct": 9.7, "total_ns": 207467486, "instances": 3096 },
+      { "name": "mul_mat_vec_q<Q4_K, ncols=1, fused=0>", "pct": 7.6, "total_ns": 163473316, "instances": 5676 },
+      { "name": "mul_mat_vec_q<Q5_K, ncols=1, fused=1>", "pct": 4.9, "total_ns": 104830011, "instances": 3096 }
+    ]
+  },
+  "ncu_hardware_counters": {
+    "decode_mul_mat_vec_q_samples": [
+      {
+        "kernel": "mul_mat_vec_q<Q4_K, 1, fused=1>",
+        "grid": "(12288, 1, 1)",
+        "block": "(32, 4, 1)",
+        "gpu_time_ns": 152864,
+        "dram_bytes_sum": 63900672,
+        "effective_dram_gb_s": 418.02,
+        "dram_throughput_pct_peak": 93.43,
+        "sm_throughput_pct_peak": 46.41,
+        "l2_sector_hit_rate_pct": 32.76,
+        "sm_warps_active_pct_peak": 77.1
+      },
+      {
+        "kernel": "mul_mat_vec_q<Q5_K, 1, fused=1>",
+        "grid": "(4096, 1, 1)",
+        "block": "(32, 4, 1)",
+        "gpu_time_ns": 30976,
+        "dram_bytes_sum": 11789056,
+        "dram_throughput_pct_peak": 85.05,
+        "sm_throughput_pct_peak": 45.46,
+        "l2_sector_hit_rate_pct": 29.85,
+        "sm_warps_active_pct_peak": 67.15
+      },
+      {
+        "kernel": "mul_mat_vec_q<Q4_K, 1, fused=0>",
+        "grid": "(4096, 1, 1)",
+        "block": "(32, 4, 1)",
+        "gpu_time_ns": 27072,
+        "dram_bytes_sum": 10246144,
+        "dram_throughput_pct_peak": 84.62,
+        "sm_throughput_pct_peak": 46.1,
+        "l2_sector_hit_rate_pct": 32.39,
+        "sm_warps_active_pct_peak": 68.58
+      }
+    ],
+    "prefill_mul_mat_q_samples": [
+      {
+        "kernel": "mul_mat_q<Q4_K, 128, fused=1>",
+        "grid": "(4, 192, 1)",
+        "block": "(32, 8, 1)",
+        "gpu_time_ns": 1710496,
+        "dram_bytes_sum": 92372992,
+        "dram_throughput_pct_peak": 12.06,
+        "sm_throughput_pct_peak": 50.46,
+        "l2_sector_hit_rate_pct": 89.21,
+        "sm_warps_active_pct_peak": 16.68
+      },
+      {
+        "kernel": "mul_mat_q<Q6_K, 128, fused=0>",
+        "grid": "(36, 1, 1)",
+        "block": "(32, 8, 1)",
+        "gpu_time_ns": 1113408,
+        "dram_bytes_sum": 193392896,
+        "dram_throughput_pct_peak": 38.81,
+        "sm_throughput_pct_peak": 49.17,
+        "l2_sector_hit_rate_pct": 61.92,
+        "sm_warps_active_pct_peak": 16.8
+      }
+    ]
+  },
+  "conclusions": {
+    "decode_bottleneck": "memory_bandwidth_bound (mul_mat_vec_q is 90.1% of decode GPU time; core Q4_K FFN kernel already achieves 93.43% of peak DRAM bandwidth / ~418 GB/s while SM throughput is 46.41%)",
+    "prefill_bottleneck": "compute_and_cache_reuse_dominated (mul_mat_q is 82.1% of prefill GPU time; Q4_K kernel has 89.21% L2 hit rate, 50.46% SM throughput, only 12.06% DRAM throughput)",
+    "production_kernel_modified": false,
+    "model_speedup_claimed": false
+  }
+}

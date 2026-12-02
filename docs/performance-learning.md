@@ -71,6 +71,19 @@ wsl -d Ubuntu-24.04 -- bash /mnt/d/code/personal-qwen/scripts/run-cuda-memory.sh
 
 当前可以确认长输入增加 prefill 等待、生成阶段约 60 tokens/s，前缀命中能减少重复输入处理。显存访问成本是值得验证的假设，但还不能断言生成已被显存带宽限制。
 
-实测工具限制：Nsight Compute 2025.1.1 在 WSL 报 `LibraryNotLoaded`；Nsight Systems 2024.6.2 虽生成报告，但导出提示没有 CUDA kernel 数据。因此本轮没有有效的引擎 kernel 占比、DRAM 吞吐或 occupancy 测量；没有据此选择要改的内核。详见 `reports/profiling-status.json`。下一步先核对分析工具与当前驱动的兼容性，再在空闲维护窗口抓取受控引擎工作负载；不为抓数据而更换正在工作的 CUDA/驱动。
+- **2026-11-28 历史阻塞**：CUDA 12.8 附带的旧版 `nsys 2024.6.2`（`CUPTI_ERROR_INVALID_DEVICE`）与 `ncu 2025.1.1`（`LibraryNotLoaded`）不支持驱动 `621.01` 暴露的 CUDA 13.5 接口。
+- **2026-12-02 已打通独立小实验 Profiling（未改动 CUDA 12.8 或驱动 `621.01`）**：
+  - 在 WSL2 并存安装独立版 `/opt/nvidia/nsight-systems/2026.1.3/bin/nsys` 与 `/opt/nvidia/nsight-compute/2026.2.1/ncu`，并在 Windows NVIDIA 控制面板开启「允许所有用户访问 GPU 性能计数器」。
+  - `nsys 2026.1.3` 在 `labs/cuda-memory/access` 上成功抓取全部 322 次 `copy_add` CUDA kernel 调用（Min `0.676 ms` / Max `26.039 ms`）。
+  - `ncu 2026.2.1` 实测硬件计数器对照（理论读写 `268.4 MB`）：
+    - `stride=1` 合并访存：真实 `dram__bytes.sum = 272.4 MB`（理论的 `1.01×`）、`dram__throughput = 88.17%`、`gpu__time_duration = 0.690 ms`、`sm__warps_active = 84.76%`、`L2 命中率 0.07%`。
+    - `stride=32` 跨步访存：真实 `dram__bytes.sum = 3,556.8 MB`（流量放大 **`13.1×`**）、`dram__throughput = 38.07%`、`gpu__time_duration = 24.566 ms`（慢 `35.6×`）、`sm__warps_active = 79.70%`、`L2 命中率 5.59%`。
+  - 实测证据见 `reports/profiling-status.json`。
+- **2026-12-02 引擎维护窗口实测（`Qwen3.5-9B Q4_K_M`，`llama-bench -ngl 99`，零源码改动）**：
+  - **Prefill（`pp2048`，`2998.91 tokens/s`）**：`nsys 2026.1.3` 显示 `mul_mat_q`（`mmq.cu`）占 **82.1%**（`Q4_K` 55.4%、`Q5_K` 14.2%、`Q6_K` 11.9%、`Q8_0` 0.6%），Gated Delta Net MMA 占 **4.8%**，`quantize_mmq_q8_1` 占 **3.0%**，`flash_attn_ext_f16` 占 **1.2%**。`ncu 2026.2.1` 实测 Top-1 `mul_mat_q<Q4_K, fused=1>` 的 DRAM 峰值利用率仅 **12.06%**、L2 命中率高达 **89.21%**、SM 利用率 **50.46%**、Occupancy **16.68%**——属于典型的计算与片上复用主导。
+  - **Decode（`tg128`，`61.20 tokens/s`，启用 `--cuda-graph-trace=node` 展开全部 129 次图内节点）**：`mul_mat_vec_q`（`mmvq.cu`）独占总 GPU 时间的 **90.1%**（`Q4_K` 49.3%、`Q6_K` 25.2% 含 `lm_head`、`Q5_K` 14.6%、`Q8_0` 1.0%），`quantize_q8_1` 占 **2.8%**，`rms_norm_f32` 占 **1.7%**，Gated Delta Net + `ssm_conv` 占 **1.0%**，短上下文 `flash_attn_ext_vec` 仅占 **0.4%**。
+  - **`ncu 2026.2.1` 实锤 Decode 显存带宽瓶颈**：Decode Top-1 `mul_mat_vec_q<Q4_K, fused=1>`（Grid `12288`）在 `152.86 µs` 内读写 `63.90 MB`，持续物理带宽约 **418.0 GB/s**，**DRAM 峰值利用率已高达 93.43%**（RTX 5060 Ti 理论峰值 448 GB/s），而 SM 算力利用率仅 **46.41%**（L2 命中率 32.76%、Occupancy 77.10%）。按 `5.67 GB` 权重体积估算，单请求逐 token 解码的物理显存带宽绝对天花板约 `79 tokens/s`（90% 有效带宽约 `71 tokens/s`），当前 `61–63 tokens/s` 已达物理硬件上限约 80%。
+  - 完整实测证据见 `reports/engine-profiling.json`。
+  - **基于证据的下一步工程结论**：在保持 `Q4_K_M` 精度不变的前提下，手改已压榨至 93.4% 显存带宽的 `mmvq.cu` 收益天花板极低；若要追求真实可感知的端到端速度提升，应优先评估**减少每 token 权重读取次数或提升前缀复用**的系统级路径（如 Speculative Decoding 投机解码、长对话缓存策略、真实多轮场景评测），而非盲改 `mmvq` 微内核。
 
-拿到证据之后：按耗时占比选择一个算子，先读懂 C++ 调度和 CUDA kernel；修改后用相同输入、输出长度、精度和预热规则 A/B 比较，并检查正确性。参数或 kernel 的微基准提升之后，还要回到真实平台测端到端收益。没有质量评测时，不用更低量化精度换来的速度宣称“无损优化”。
+拿到引擎算子证据之后：按耗时占比选择一个算子，先读懂 C++ 调度和 CUDA kernel；修改后用相同输入、输出长度、精度和预热规则 A/B 比较，并检查正确性。参数或 kernel 的微基准提升之后，还要回到真实平台测端到端收益。没有质量评测时，不用更低量化精度换来的速度宣称“无损优化”。

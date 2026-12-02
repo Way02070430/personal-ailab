@@ -25,9 +25,6 @@ def build_cloud_public(cloud: CloudRegistry, settings: Settings, user: dict) -> 
         is_ecs = settings.deployment == "ecs"
         result["credential_command"] = ECS_CREDENTIAL_CMD if is_ecs else LOCAL_CREDENTIAL_CMD
         result["credential_location"] = "云服务器终端" if is_ecs else "本机 PowerShell"
-    else:
-        result["max_output_tokens"] = min(result["max_output_tokens"], 2048)
-        result["default_output_tokens"] = min(result["default_output_tokens"], result["max_output_tokens"])
     return result
 
 

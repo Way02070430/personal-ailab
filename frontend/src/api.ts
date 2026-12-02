@@ -55,8 +55,8 @@ export interface ModelStatus {
   image_input: boolean
   mode: string
   active_requests: number
-  default_output_tokens: number
-  max_output_tokens: number
+  default_output_tokens: number | null
+  max_output_tokens: number | null
 }
 
 export type Provider = 'local' | 'cloud'
@@ -68,8 +68,8 @@ export interface CloudConfig {
   model_id: string
   name: string
   context_size: number
-  default_output_tokens: number
-  max_output_tokens: number
+  default_output_tokens: number | null
+  max_output_tokens: number | null
   image_input: boolean
   include_usage: boolean
   thinking_mode: 'default' | 'disabled' | 'enabled'
@@ -149,15 +149,19 @@ export function consumeSseBuffer(
 
 export async function streamMessage(
   id: string,
-  payload: { content: string; image: string | null; max_tokens: number },
+  payload: { content: string; image: string | null; max_tokens: number | null },
   signal: AbortSignal,
   onEvent: (event: SseEvent) => void,
 ): Promise<void> {
+  const body =
+    payload.max_tokens === null
+      ? { content: payload.content, image: payload.image }
+      : payload
   const response = await fetch(`/api/conversations/${id}/messages`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
     signal,
   })
   if (!response.ok) {

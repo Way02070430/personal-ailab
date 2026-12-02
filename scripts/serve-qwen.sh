@@ -19,6 +19,7 @@ with socket.socket() as connection:
     connection.settimeout(1)
     if connection.connect_ex((settings["host"], settings["port"])) == 0:
         raise SystemExit(f"Port {settings['port']} is already in use.")
+predict = settings.get("max_tokens")
 options = {
     "--model": str(files["model"]),
     "--mmproj": str(files["projector"]),
@@ -27,7 +28,7 @@ options = {
     "--alias": settings["alias"],
     "--ctx-size": settings["context_size"],
     "--parallel": settings["parallel"],
-    "--predict": settings["max_tokens"],
+    "--predict": predict if predict and predict > 0 else -1,
     "--gpu-layers": "all",
     "--fit": "off",
     "--temp": settings["temperature"],

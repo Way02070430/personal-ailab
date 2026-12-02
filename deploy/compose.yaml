@@ -26,7 +26,7 @@ services:
       PERSONAL_QWEN_DEPLOYMENT: ecs
       PERSONAL_QWEN_SECURE_COOKIES: ${SECURE_COOKIES:-0}
       PERSONAL_QWEN_MAX_ACTIVE_REQUESTS: "2"
-      PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS: "10"
+      PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS: "0"
     volumes:
       - /var/lib/personal-qwen:/data
     healthcheck:

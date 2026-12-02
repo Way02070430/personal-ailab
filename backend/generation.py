@@ -37,7 +37,7 @@ class _PreparedTurn:
     provider: str
     config: CloudConfig | None
     key: str | None
-    output_limit: int
+    output_limit: int | None
 
 
 @dataclass
@@ -99,13 +99,13 @@ class GenerationManager:
             raise HTTPException(409, "云端地址或模型已变更，请新建云端对话后发送。")
         if config and not key:
             raise HTTPException(422, "云端密钥尚未配置，请在本机终端配置。")
-        output_limit = body.max_tokens or (config.default_output_tokens if config else self.settings.default_output_tokens)
+        output_limit = (
+            body.max_tokens
+            if body.max_tokens is not None
+            else (config.default_output_tokens if config else self.settings.default_output_tokens)
+        )
         maximum = config.max_output_tokens if config else self.settings.max_output_tokens
-        if config and user["role"] != "admin":
-            maximum = min(maximum, 2048)
-            if body.max_tokens is None:
-                output_limit = min(output_limit, maximum)
-        if output_limit > maximum:
+        if output_limit is not None and maximum is not None and output_limit > maximum:
             raise HTTPException(422, f"所选模型的单次回答上限为 {maximum} tokens。")
         has_history_image = any(message["image"] for message in existing["messages"])
         if config and not config.image_input and (body.image or has_history_image):
@@ -122,7 +122,7 @@ class GenerationManager:
         provider, config, key, output_limit = self._resolve_provider_and_limits(existing, body, user)
         picture = save_image(body.image, self.image_dir) if body.image else None
         try:
-            if config and user["role"] != "admin":
+            if config and user["role"] != "admin" and self.settings.member_cloud_daily_requests is not None:
                 app.state.auth.reserve_cloud(owner_id, self.settings.member_cloud_daily_requests)
             conversation, user_id, assistant_id = app.state.store.prepare(conversation_id, content, picture)
         except Exception:
@@ -148,10 +148,11 @@ class GenerationManager:
         payload = {
             "model": config.model_id if config else self.settings.model_id,
             "messages": model_messages(turn.conversation, turn.user_id, self.image_dir, self.settings, runtime),
-            "max_tokens": turn.output_limit,
             "stream": True,
             "stream_options": {"include_usage": True},
         }
+        if turn.output_limit is not None:
+            payload["max_tokens"] = turn.output_limit
         if config and not config.include_usage:
             payload.pop("stream_options")
         if config and config.thinking_mode != "default":

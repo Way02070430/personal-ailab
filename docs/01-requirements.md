@@ -1,6 +1,6 @@
 # 01 需求规格说明书（SDD + TDD 规范化与全仓代码整理）
 
-> 状态：已审批（FR-7 及 NFR-3/NFR-6、AC-8 ~ AC-12 为 2026-11-30 需求变更，已审批；FR-8 及 AC-13 ~ AC-16 为 2026-12-01 公网上线需求变更，已审批）  
+> 状态：FR-1 ~ FR-9（含 AC-1 ~ AC-20）均已审批  
 > 适用项目：`personal-qwen`  
 > 参考既有专题文档（全部保留，不删除）：`README.md`、`PROGRESS.md`、`docs/platform.md`、`docs/accounts.md`、`docs/cloud-models.md`、`docs/ecs-deployment.md`、`docs/qwen3.5-9b.md`、`docs/local-runtime.md`、`docs/migration-checklist.md`、`docs/performance-learning.md`
 
@@ -27,7 +27,7 @@
 - **CUDA 学习实验**：`labs/cuda-memory/access.cu`（保持与 `scripts/run-cuda-memory.sh` 及既有 JSON 输出兼容）。
 
 ### 2.2 排除范围（Out-of-Scope）
-- 新增未审批的业务功能（如 RAG 文档检索、多用户压测扩展、llama.cpp/GGML 内核改动）。FR-7 与 FR-8 明确列出的范围除外。
+- 新增未审批的业务功能（如 RAG 文档检索、多用户压测扩展、llama.cpp/GGML 内核改动）。FR-7、FR-8 与 FR-9 明确列出的范围除外。
 - 任何需要新增或修改后端 API 才能实现的前端功能（如“重新生成回答”“编辑已发送消息”需删除/替换历史消息，现有 API 不支持），本轮不做，已确认列入后续迭代单独立项。
 - 模型名称（如 `Qwen3.5-9B`）属于模型标识而非品牌，不随品牌更名修改。
 - 修改 `third_party/llama.cpp/` 上游仓库或 `models/` 权重文件。
@@ -43,7 +43,7 @@
 | --- | --- |
 | 账号与权限 | Cookie 鉴权（`qwen_session`）、登录限速、强制首次改密、退出登录、账号禁用、管理员邀请成员与成员列表；无公开注册 |
 | 本地与云端对话 | 会话增删改查、个人会话/图片隔离、文字/单图（PNG/JPEG/WebP ≤ 6MB）提问、SSE 流式输出、中途停止、刷新历史恢复、Markdown 与 KaTeX 公式渲染、DOMPurify XSS 过滤 |
-| 云端模型配置与配额 | HTTPS 校验（本机回环允许 HTTP）、独立后端密钥文件绑定 `base_url`、`/api/cloud/test` 连接测试、普通成员每日 10 次（UTC）及最大 2,048 输出预算限制 |
+| 云端模型配置与配额 | HTTPS 校验（本机回环允许 HTTP）、独立后端密钥文件绑定 `base_url`、`/api/cloud/test` 连接测试；输出预算与成员云端每日配额策略按 FR-9 变更执行 |
 | 并发与运行状态 | 单会话互斥生成、全局最大活动请求限制（默认 2）、本地运行能力以 `/props` 为准 |
 | 运维与实验脚本 | 既有启停、打包、备份校验、基准测试、验收脚本的文件路径、命令行参数与退出语义；CUDA 实验全量正确性校验与 JSON 输出字段 |
 
@@ -134,6 +134,33 @@
   - 将最新后端模块化代码、AI Lab 前端改版、FR-8 备案号展示与 HTTPS 配置按白名单打包（复用既有离线 wheelhouse，不新增后端运行时依赖），上传至 ECS `/opt/personal-qwen/app` 重建镜像并以 `compose.yaml` + `compose.https.yaml` 启动，保持 `/var/lib/personal-qwen` 存量数据与权限不变。
   - 上线验收后同步更新 `docs/ecs-deployment.md`、`PROGRESS.md` 及 `reports/` 验收证据，严禁写入裸公网 IP、密码或密钥。
 
+### FR-9 取消云端与本地模型输出上限及成员云端每日配额（2026-12-02 需求变更新增）
+
+> 变更依据：用户已明确确认（1）云端与本地模型均默认不限输出、不向上游发送 `max_tokens`，同时保留按需手选具体上限的能力；（2）管理员与普通成员一致，取消普通成员 2,048 输出截断及每日 10 次云端请求配额；（3）代码与测试完成后先备份再离线部署至杭州 ECS 并同步更新线上 `cloud-config.json`。
+
+- **FR-9.1 默认不传 `max_tokens` 与可选上限**：
+  - 云端模型与本地模型默认 `default_output_tokens` 与 `max_output_tokens` 均为 `null`（不限）。
+  - 当单次对话请求未指定 `max_tokens`（或前端选择“不限”）且模型未配置默认输出上限时，后端发往上游 `/chat/completions`（云端 API 或本地 `llama.cpp`）的 JSON 请求体**不得包含 `max_tokens` 字段**，由服务商或本地引擎默认上限决定。
+  - 用户按需手选具体输出上限（如 `1024 / 4096 / 8192 / 12288 / 16384` 或更高合法正整数）时，后端仅在有效且不超过已配置 `max_output_tokens`（若已配置）的前提下，将 `"max_tokens": <int>` 透传至上游。
+  - 移除 `CloudConfig` 与 `ChatInput` 中写死的 `16384` 硬上限：`max_tokens`、`default_output_tokens`、`max_output_tokens` 允许为 `null` 或 `32..2000000` 范围内的正整数；若为正整数，仍须满足 `default <= max < context_size`（仅对非空项校验）。
+- **FR-9.2 取消普通成员 `2048` 截断与每日 10 次云端请求配额**：
+  - `/api/status?provider=cloud`、`/api/cloud` 与 `/api/conversations/{id}/messages` 不再对非管理员（`member`）截断 `max_output_tokens` / `default_output_tokens` 至 `2048`。
+  - 默认取消普通成员每日 10 次云端请求配额：`Settings.member_cloud_daily_requests` 默认为 `None`（不限），`deploy/compose.yaml` 移除/关闭 `10` 次默认限制；保留 `AuthStore.reserve_cloud` 与 `cloud_usage` 表结构向后兼容（仅当显式配置正整数环境变量 `PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS` 时启用）。
+  - 既有管理员权限边界（如禁止普通成员查看/修改云端密钥命令、调用 `PUT /api/cloud`、`POST /api/cloud/test` 或管理账号）与并发防滥用控制（单用户同时 1 条、全局 `max_active_requests`）保持不变。
+- **FR-9.3 本地 `Qwen3.5-9B` 启动参数放开**：
+  - `configs/qwen3.5-9b.json` 的 `server.default_output_tokens` 与 `server.max_tokens` 更新为 `null`。
+  - `scripts/serve-qwen.sh` 在 `max_tokens` 为 `null` 或 `<= 0` 时向 `llama-server` 传递 `--predict -1`（由模型 EOS 或 `n_ctx=32768` 自然终止，不再在 16,384 tokens 强制截断）。
+- **FR-9.4 前端输出上限交互升级**：
+  - `useModelStatus.ts` 将默认预算升级为 `null`（不限），升级预算版本键以清理旧版写死的 `12288` / `2048` 缓存，并按 provider（`local`/`cloud`）持久化 `'unlimited'` 或用户手选数值。
+  - `ProviderSettings.vue` 中：
+    - 底部“当前对话输出上限”下拉框新增并默认选中 `不限（模型默认）`，同时保留按需手选具体 token 上限；
+    - 管理员云端配置表单的“最大输出 tokens”与“默认输出预算”允许留空（表示不限），移除 `max="16384"` 与 `required` 约束；
+    - 普通成员云端只读视图在 `max_output_tokens` 为 `null` 时展示 `不限（服务商默认）`。
+- **FR-9.5 杭州 ECS 同步备份、部署与线上配置更新**：
+  - 升级前在 ECS 执行在线备份并 `--verify` 复验；按白名单重新打包（不带 `--data`，不新增后端运行时依赖）并离线重建 `platform` 容器，保留 `/var/lib/personal-qwen` 存量数据与权限不变。
+  - 将 ECS `/var/lib/personal-qwen/cloud-config.json` 的 `default_output_tokens` 与 `max_output_tokens` 同步更新为 `null`（不改动密钥文件与数据库）。
+  - 同步重启本机 `Qwen3.5-9B`（生效 `--predict -1`）并确认 `127.0.0.1:18080/health` 与公网 `https://wang-ailab.cn` 正常在线。
+
 ---
 
 ## 5. 非功能需求（NFR）
@@ -185,3 +212,10 @@ FR-8 验收标准：
 - **AC-14（HTTPS 配置与验收脚本单测门禁）**：`deploy/Caddyfile.https` 与 `deploy/compose.https.yaml` 支持 `wang-ailab.cn` 主站与 `www.wang-ailab.cn` 重定向，缺少 `SITE_DOMAIN` 时拒绝加载；`scripts/check-ecs-platform.py` 新增的参数解析、安全 Cookie 校验与重定向校验逻辑由 `backend/tests/` 单测覆盖，WSL `pytest backend/tests -q` 全量通过且满足 AC-6（函数 ≤ 50 行、无空 `except: pass`）。
 - **AC-15（ECS 数据安全升级）**：切流升级前完成 ECS 在线快照与 `--verify` 复验；重建容器并切 HTTPS 后，`/var/lib/personal-qwen` 存量账号、会话与图片完好保留，权限维持 `0700/0600`（UID 10001），`platform` 容器状态为 `healthy`。
 - **AC-16（公网 HTTPS 完整实测验收）**：实测 `https://wang-ailab.cn` 证书有效且正常加载含备案号的新版 AI Lab 界面；`http://wang-ailab.cn` 与 `https://www.wang-ailab.cn` 正确重定向至 `https://wang-ailab.cn`；登录 Cookie 携带 `Secure` 与 `HttpOnly`；公网 `scripts/check-ecs-platform.py` 端到端通过（云端只读探测 `paid_cloud_generations: 0` + 本机模型隧道文字/单图/停止/持久化及清理），验收报告落盘至 `reports/`。
+
+FR-9 验收标准：
+
+- **AC-17（后端无输出上限与成员配额取消门禁）**：WSL `pytest backend/tests -q` 全量通过，并覆盖：云端与本地默认不传 `max_tokens` 时上游请求体不含 `max_tokens` 键；显式传 `max_tokens`（含 `> 16384`）时正确透传；配置 `max_output_tokens` 时超出仍返回 422；普通成员不再受 2,048 截断且默认不触发每日 10 次 429 配额限制；显式配置正整数 `member_cloud_daily_requests` 时配额机制仍可用；后端满足 AC-6（函数 ≤ 50 行、零空 `except: pass`）。
+- **AC-18（本地启动脚本放开 `--predict`）**：`configs/qwen3.5-9b.json` 的 `max_tokens`/`default_output_tokens` 为 `null`；`scripts/serve-qwen.sh` 解析为 `--predict -1`（由脚本单测覆盖），同时不破坏 `check-qwen.py` 与 `benchmark-inference.py`。
+- **AC-19（前端不限输出交互与门禁）**：Vitest 覆盖 `useModelStatus`（默认 `null`、升级版本清理旧缓存、`'unlimited'` 与手选数字双向持久化、有服务端上限时裁剪）及 `ProviderSettings.vue`（默认“不限”、手选具体上限、留空保存 `null`、非管理员展示“不限”）；`frontend/` 执行 `npm test` 与 `npm run build` 全绿且满足 AC-6 与 NFR-6。
+- **AC-20（ECS 备份升级、线上配置更新与实测在线）**：完成 ECS 在线备份 + `--verify`、离线镜像重建与 `/var/lib/personal-qwen/cloud-config.json` 更新为 `null`；实测 `platform` 容器 `healthy`、`https://wang-ailab.cn/api/health` 正常、本机 `Qwen3.5-9B` 以 `--predict -1` 重启并通过 ECS `127.0.0.1:18080/health` 验证，且不新增后端运行时依赖、不丢失存量数据。

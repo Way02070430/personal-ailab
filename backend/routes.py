@@ -21,7 +21,7 @@ from .settings import Settings
 class ChatInput(BaseModel):
     content: str = Field(default="", max_length=20000)
     image: str | None = Field(default=None, max_length=9_000_000)
-    max_tokens: int | None = Field(default=None, ge=32, le=16384)
+    max_tokens: int | None = Field(default=None, ge=32, le=2000000)
 
 
 class RenameInput(BaseModel):

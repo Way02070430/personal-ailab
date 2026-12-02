@@ -5,8 +5,9 @@ import { api } from './api'
 import type { CloudConfig, ModelStatus, Provider } from './api'
 import ModalShell from './components/ModalShell.vue'
 
-const props = defineProps<{ provider: Provider; outputLimit: number; admin: boolean }>()
-const emit = defineEmits<{ close: []; choose: [provider: Provider]; limit: [limit: number]; updated: [] }>()
+const props = defineProps<{ provider: Provider; outputLimit: number | null; admin: boolean }>()
+const emit = defineEmits<{ close: []; choose: [provider: Provider]; limit: [limit: number | null]; updated: [] }>()
+const PRESET_LIMITS = [1024, 4096, 8192, 12288, 16384, 32768, 65536]
 const tab = ref<Provider>(props.provider)
 const local = ref<ModelStatus | null>(null)
 const cloud = ref<CloudConfig>({
@@ -14,8 +15,8 @@ const cloud = ref<CloudConfig>({
   model_id: '',
   name: '云端模型',
   context_size: 32768,
-  default_output_tokens: 4096,
-  max_output_tokens: 16384,
+  default_output_tokens: null,
+  max_output_tokens: null,
   image_input: false,
   include_usage: true,
   thinking_mode: 'default',
@@ -28,24 +29,38 @@ const copied = ref(false)
 const command = ref('')
 const credentialLocation = ref('平台部署环境终端')
 
+function normalizeOptionalInt(value: number | string | null | undefined): number | null {
+  if (value === '' || value === null || value === undefined) return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : null
+}
+
 const fields = () => ({
   base_url: cloud.value.base_url,
   model_id: cloud.value.model_id,
   name: cloud.value.name,
   context_size: cloud.value.context_size,
-  default_output_tokens: cloud.value.default_output_tokens,
-  max_output_tokens: cloud.value.max_output_tokens,
+  default_output_tokens: normalizeOptionalInt(cloud.value.default_output_tokens),
+  max_output_tokens: normalizeOptionalInt(cloud.value.max_output_tokens),
   image_input: cloud.value.image_input,
   include_usage: cloud.value.include_usage,
   thinking_mode: cloud.value.thinking_mode,
 })
 const dirty = computed(() => baseline.value !== JSON.stringify(fields()))
 const limits = computed(() => {
-  const cap = tab.value === 'local' ? local.value?.max_output_tokens || 16384 : cloud.value.max_output_tokens
-  return [...new Set([1024, 4096, 8192, 12288, 16384, props.outputLimit, cap])]
-    .filter((value) => value <= cap)
+  const cap = tab.value === 'local' ? (local.value?.max_output_tokens ?? null) : normalizeOptionalInt(cloud.value.max_output_tokens)
+  const ctx = tab.value === 'local' ? (local.value?.context_size || 32768) : (cloud.value.context_size || 32768)
+  const ceiling = cap ?? ctx
+  const extras = [props.outputLimit, cap].filter((value): value is number => typeof value === 'number' && value >= 32)
+  return [...new Set([...PRESET_LIMITS, ...extras])]
+    .filter((value) => value <= ceiling)
     .sort((a, b) => a - b)
 })
+
+function onLimitChange(event: Event) {
+  const raw = (event.target as HTMLSelectElement).value
+  emit('limit', raw === '' ? null : Number(raw))
+}
 
 async function load() {
   busy.value = true
@@ -140,7 +155,7 @@ onMounted(load)
       <p class="provider-description">连接由管理员配置。发送问题时，此会话的内容将交给云端服务处理。</p>
       <dl class="provider-facts">
         <div><dt>模型</dt><dd>{{ cloud.model_id || '尚未配置' }}</dd></div>
-        <div><dt>单次输出上限</dt><dd>{{ cloud.max_output_tokens.toLocaleString() }} tokens</dd></div>
+        <div><dt>单次输出上限</dt><dd>{{ cloud.max_output_tokens === null ? '不限（服务商默认）' : `${cloud.max_output_tokens.toLocaleString()} tokens` }}</dd></div>
         <div><dt>图片输入</dt><dd>{{ cloud.image_input ? '已配置支持' : '未启用' }}</dd></div>
       </dl>
     </template>
@@ -151,9 +166,9 @@ onMounted(load)
       <label>模型名称<input v-model="cloud.model_id" required maxlength="200" placeholder="服务商提供的 model ID" autocomplete="off" /></label>
       <div class="cloud-fields-row">
         <label>上下文 tokens<input v-model.number="cloud.context_size" type="number" min="1024" max="2000000" required /></label>
-        <label>最大输出 tokens<input v-model.number="cloud.max_output_tokens" type="number" min="32" max="16384" required /></label>
+        <label>最大输出 tokens（可选）<input v-model="cloud.max_output_tokens" type="number" min="32" max="2000000" placeholder="留空表示不限" /></label>
       </div>
-      <label>默认输出预算<input v-model.number="cloud.default_output_tokens" type="number" min="32" :max="cloud.max_output_tokens" required /></label>
+      <label>默认输出预算（可选）<input v-model="cloud.default_output_tokens" type="number" min="32" :max="cloud.max_output_tokens ?? 2000000" placeholder="留空表示不限" /></label>
       <label class="cloud-checkbox"><input v-model="cloud.image_input" type="checkbox" />此模型支持图片输入（由服务商文档确认）</label>
       <label class="cloud-checkbox"><input v-model="cloud.include_usage" type="checkbox" />请求流式用量统计（stream_options）</label>
       <label>
@@ -184,10 +199,11 @@ onMounted(load)
     </form>
     <div v-if="loaded && tab === provider" class="provider-output">
       <label for="response-limit">当前对话输出上限</label>
-      <select id="response-limit" :value="outputLimit" @change="emit('limit', Number(($event.target as HTMLSelectElement).value))">
-        <option v-for="limit in limits" :key="limit" :value="limit">{{ limit.toLocaleString() }} tokens</option>
+      <select id="response-limit" :value="outputLimit === null ? '' : String(outputLimit)" @change="onLimitChange">
+        <option value="">不限（模型默认）</option>
+        <option v-for="limit in limits" :key="limit" :value="String(limit)">{{ limit.toLocaleString() }} tokens</option>
       </select>
-      <p>这是最大预算，模型可提前结束。输入、历史和输出共用上下文。</p>
+      <p>默认不限制单次输出长度，由模型或服务商自行结束；也可按需手选上限。</p>
     </div>
     <div v-if="loaded" class="provider-switch">
       <p v-if="tab !== provider">

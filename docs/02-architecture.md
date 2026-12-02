@@ -466,3 +466,45 @@ def stop_verified_process(
 4. 离线构建新镜像并启动：SITE_DOMAIN=wang-ailab.cn docker compose -f deploy/compose.yaml -f deploy/compose.https.yaml up -d --build
 5. 本机启动 llama.cpp 与 model 隧道 -> 执行公网 scripts/check-ecs-platform.py 完整验收 -> 更新文档与 reports/
 ```
+
+---
+
+## 9. 取消云端与本地输出上限及成员云端每日配额架构（FR-9，2026-12-02 新增）
+
+### 9.1 后端配置、校验与上游请求契约
+
+1. **`backend/settings.py`**：
+   - `default_output_tokens: int | None = None`、`max_output_tokens: int | None = None`、`member_cloud_daily_requests: int | None = None`。
+   - `Settings.load()` 读取 `configs/qwen3.5-9b.json` 的 `default_output_tokens` / `max_tokens`（可为 `None`）；解析环境变量 `PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS`：未设置、空字符串或 `<= 0` 映射为 `None`（不限），正整数映射为对应每日次数上限。
+2. **`backend/providers.py`（`CloudConfig`）**：
+   - `default_output_tokens: int | None = Field(default=None, ge=32, le=2000000)`
+   - `max_output_tokens: int | None = Field(default=None, ge=32, le=2000000)`
+   - `validate_budgets`：仅对非空项校验 `default_output_tokens <= max_output_tokens`、`max_output_tokens < context_size`、`default_output_tokens < context_size`。兼容存量整数配置及新增 `null` 配置。
+3. **`backend/routes.py`（`ChatInput`）**：
+   - `max_tokens: int | None = Field(default=None, ge=32, le=2000000)`，移除 `16384` 硬上限。
+4. **`backend/runtime.py`（`build_cloud_public`）**：
+   - 移除对非管理员将 `max_output_tokens` / `default_output_tokens` 截断为 `2048` 的逻辑；继续仅向管理员返回 `credential_command` 与 `credential_location`。
+5. **`backend/generation.py`（`GenerationManager`）**：
+   - `_PreparedTurn.output_limit: int | None`。
+   - `_resolve_provider_and_limits`：优先采用 `body.max_tokens`，否则回退到 `config.default_output_tokens`（云端）或 `self.settings.default_output_tokens`（本地）；不再对非管理员截断 `2048`；仅当 `output_limit is not None and maximum is not None and output_limit > maximum` 时返回 422。
+   - `_prepare_turn`：仅当 `config and user["role"] != "admin" and self.settings.member_cloud_daily_requests is not None` 时调用 `app.state.auth.reserve_cloud(...)`；`AuthStore.reserve_cloud` 与 `cloud_usage` 表结构零改动。
+   - `_build_upstream_request`：仅当 `turn.output_limit is not None` 时在 `payload` 中写入 `"max_tokens": turn.output_limit`；为 `None` 时**省略 `max_tokens` 键**。
+6. **`deploy/compose.yaml`**：
+   - 将 `PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS` 设为 `"0"`（解析为 `None` 不限）。
+
+### 9.2 本地推理引擎配置（`configs/` & `scripts/`）
+
+- `configs/qwen3.5-9b.json`：`server.max_tokens` 与 `server.default_output_tokens` 设为 `null`。
+- `scripts/serve-qwen.sh`：`--predict` 参数改为 `settings["max_tokens"] if settings.get("max_tokens") and settings["max_tokens"] > 0 else -1`，使 `llama-server` 不再在 16,384 tokens 强制截断。
+
+### 9.3 前端状态与界面契约（`frontend/`）
+
+- **`frontend/src/api.ts`**：`ModelStatus`、`CloudConfig` 的 `default_output_tokens` / `max_output_tokens` 类型更新为 `number | null`；`streamMessage` 请求体的 `max_tokens` 更新为 `number | null`（为 `null` 时传 `null` 或省略，后端统一按 `None` 处理）。
+- **`frontend/src/composables/useModelStatus.ts`**：
+  - `maxTokens: Ref<number | null>`，升级 `BUDGET_VERSION = '3'`，初始化时将旧版写死的数字预算重置为 `null`（不限）。
+  - 持久化格式：`'unlimited'` 表示 `null`，正整数字符串表示手选上限；`refreshStatus()` 按当前 `provider` 读取存储值，若模型设置了 `max_output_tokens` 且已选值超出（或为 `null` 但服务端指定了非空 `max_output_tokens` 且要求上限），按服务端上限回退，否则保持 `'unlimited'`（`null`）或合法手选值。
+- **`frontend/src/ProviderSettings.vue`**：
+  - Props：`outputLimit: number | null`；Emits：`limit: [limit: number | null]`。
+  - 底部“当前对话输出上限”下拉框新增首项 `<option value="">不限（模型默认）</option>`，其余档位取预设 `[1024, 4096, 8192, 12288, 16384, 32768, 65536]`（叠加当前 `outputLimit` 与服务端 `max_output_tokens`）中小于上限与上下文窗口的值。
+  - 管理员云端表单的“最大输出 tokens”与“默认输出预算”支持留空（提交前空值/NaN 规范化为 `null`），移除 `max="16384"` 与 `required`。
+  - 非管理员云端只读信息：`max_output_tokens === null` 时显示 `不限（服务商默认）`。

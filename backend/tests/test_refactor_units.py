@@ -268,8 +268,17 @@ def test_runtime_fetch_local_and_cloud_public_limits(tmp_path):
     assert "docker compose" in admin_view["credential_command"]
     assert admin_view["credential_location"] == "云服务器终端"
     assert "credential_command" not in member_view
-    assert member_view["max_output_tokens"] == 2048
-    assert member_view["default_output_tokens"] == 2048
+    assert member_view["max_output_tokens"] == 8192
+    assert member_view["default_output_tokens"] == 4096
+
+
+def test_settings_load_parses_optional_member_cloud_quota(monkeypatch):
+    monkeypatch.delenv("PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS", raising=False)
+    assert Settings.load().member_cloud_daily_requests is None
+    monkeypatch.setenv("PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS", "0")
+    assert Settings.load().member_cloud_daily_requests is None
+    monkeypatch.setenv("PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS", "5")
+    assert Settings.load().member_cloud_daily_requests == 5
 
 
 def test_runtime_probe_cloud_connection_handles_404_and_network_error(tmp_path):

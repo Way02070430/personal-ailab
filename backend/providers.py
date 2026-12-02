@@ -14,8 +14,8 @@ class CloudConfig(BaseModel):
     model_id: str = Field(default="", max_length=200)
     name: str = Field(default="云端模型", min_length=1, max_length=80)
     context_size: int = Field(default=32768, ge=1024, le=2000000)
-    default_output_tokens: int = Field(default=4096, ge=32, le=16384)
-    max_output_tokens: int = Field(default=16384, ge=32, le=16384)
+    default_output_tokens: int | None = Field(default=None, ge=32, le=2000000)
+    max_output_tokens: int | None = Field(default=None, ge=32, le=2000000)
     image_input: bool = False
     include_usage: bool = True
     thinking_mode: Literal["default", "disabled", "enabled"] = "default"
@@ -46,8 +46,16 @@ class CloudConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_budgets(self):
-        if self.default_output_tokens > self.max_output_tokens or self.max_output_tokens >= self.context_size:
-            raise ValueError("默认输出预算不能超过最大输出，最大输出必须小于上下文窗口。")
+        if self.max_output_tokens is not None and self.max_output_tokens >= self.context_size:
+            raise ValueError("最大输出必须小于上下文窗口。")
+        if self.default_output_tokens is not None and self.default_output_tokens >= self.context_size:
+            raise ValueError("默认输出预算必须小于上下文窗口。")
+        if (
+            self.default_output_tokens is not None
+            and self.max_output_tokens is not None
+            and self.default_output_tokens > self.max_output_tokens
+        ):
+            raise ValueError("默认输出预算不能超过最大输出。")
         if not self.name:
             raise ValueError("显示名称不能为空。")
         return self

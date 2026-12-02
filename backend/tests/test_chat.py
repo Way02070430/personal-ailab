@@ -45,7 +45,7 @@ def test_stream_persistence_and_history(tmp_path):
         cid = create(client)
         response = client.post(f"/api/conversations/{cid}/messages", json={"content": "解释指针"})
         assert "event: token" in response.text and "event: done" in response.text
-        assert payloads[-1]["max_tokens"] == 12288
+        assert "max_tokens" not in payloads[-1]
         saved = client.get(f"/api/conversations/{cid}").json()
         assert saved["messages"][-1]["content"] == "测试回答"
         assert saved["messages"][-1]["metrics"]["output_tokens"] == 4
@@ -68,13 +68,22 @@ def test_output_budget_and_grounded_vision_capability(tmp_path):
         assert "已确认启用视觉能力" in response.text
         assert client.get(f"/api/conversations/{cid}").json()["messages"][-1]["metrics"]["response_source"] == "runtime"
         assert payloads == []
-        response = client.post(f"/api/conversations/{cid}/messages", json={"content": "请写长文", "max_tokens": 16384})
-        assert "event: done" in response.text and payloads[-1]["max_tokens"] == 16384
+        response = client.post(f"/api/conversations/{cid}/messages", json={"content": "请写长文", "max_tokens": 24576})
+        assert "event: done" in response.text and payloads[-1]["max_tokens"] == 24576
         assert client.get(f"/api/conversations/{cid}").json()["messages"][-1]["metrics"]["finish_reason"] == "length"
         # The mocked model just denied vision; this must not poison a later capability answer.
         response = client.post(f"/api/conversations/{cid}/messages", json={"content": "你能看懂图片吗？"})
         assert "已确认启用视觉能力" in response.text and len(payloads) == 1
-        assert client.post(f"/api/conversations/{cid}/messages", json={"content": "问题", "max_tokens": 16385}).status_code == 422
+
+    capped_dir = tmp_path / "capped"
+    def capped_routed(request):
+        if request.url.path == "/props":
+            return httpx.Response(200, json={"modalities": {"vision": True}, "default_generation_settings": {"n_ctx": 32768}})
+        return handler(request)
+    capped_app = create_app(Settings(capped_dir, "http://model", "qwen3.5-9b", max_output_tokens=16384), httpx.MockTransport(capped_routed))
+    with TestClient(capped_app) as capped_client:
+        capped_cid = create(capped_client)
+        assert capped_client.post(f"/api/conversations/{capped_cid}/messages", json={"content": "问题", "max_tokens": 16385}).status_code == 422
 
 
 def test_vision_capability_is_not_claimed_when_projector_is_absent(tmp_path):

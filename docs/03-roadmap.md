@@ -1,6 +1,6 @@
 # 03 交付路线图与原子任务清单
 
-> 状态：Phase 1 ~ Phase 4（50 项原子任务）已于 2026-11-30 完成；Phase 5（FR-8 公网 HTTPS 上线，T25–T29）已审批  
+> 状态：Phase 1 ~ Phase 6（含 FR-1 ~ FR-9）均已完成并实测通过  
 > 依据文档：[01-requirements.md](01-requirements.md)、[02-architecture.md](02-architecture.md)  
 > 执行纪律：阶段三每轮**仅完成 1 个原子任务**；严格遵守 Red → Green → Refactor；每个任务改动文件 **≤ 3 个**且独立可测；完成后提供 Conventional Commits 建议并等待确认。
 
@@ -16,6 +16,7 @@
 | Phase 3：脚本重构（`scripts/`） | T15 ~ T22 | 抽取共享进程停止模块、拆分超长 `main()`、补入口保护与脚本单测 | AC-5、AC-6 |
 | Phase 4：CUDA 与终验（`labs/`） | T23 ~ T24 | 拆分 `access.cu` 主函数、`nvcc` 编译校验、全仓门禁复验与经验沉淀 | AC-1 ~ AC-7 |
 | Phase 5：公网上线与 ICP 展示（FR-8） | T25 ~ T29 | ICP 备案页脚组件、登录页与侧边栏接入、`www` 跳转与公网验收脚本、ECS 备份升级与全量实测 | AC-13 ~ AC-16 |
+| Phase 6：取消输出上限与成员云端配额（FR-9） | T30 ~ T34 | 后端/本地配置取消上限与成员配额、前端不限输出交互、全量测试与 ECS 备份升级及线上配置同步 | AC-17 ~ AC-20 |
 
 ---
 
@@ -365,4 +366,42 @@
 | 后端与脚本全量测试 | WSL `pytest backend/tests -q` | **64 passed**（含 `Caddyfile.https`、`check-ecs-platform.py` 与 `ssh_tcp_clamp.py` 单测及 AST 门禁） | AC-14 |
 | ECS 升级前备份与容器 | `backup-platform.py --verify` & `docker compose ps` | 快照 `snapshot-20261201T120646Z-db91d890` 复验通过；升级后保留 `users:1, conversations:5, messages:38, images:1`（`0700/0600` UID `10001`），`platform` `healthy`，`SECURE_COOKIES=1` | AC-15 |
 | 公网 HTTPS 与本地模型链路 | `https://wang-ailab.cn` / `www` 实测 & ECS `127.0.0.1:18080` | `http://` & `https://www.` 均 `308` 跳转；Let's Encrypt TLSv1.3 有效；含 `湘ICP备2026059213号` 与工信部链接；`/api/health` `200` + 安全头；`/api/conversations` 匿名 `401`；48,138 字节隧道推理往返通过 | AC-16（登录态交互脚本待管理员密码执行） |
+
+---
+
+## Phase 6：取消云端与本地输出上限及成员云端每日配额（FR-9，2026-12-02）
+
+- [x] **T30：后端配置模型与输入校验取消硬上限及成员配额默认值**
+  - **改动文件（3）**：`backend/settings.py`、`backend/providers.py`、`backend/routes.py`
+  - **TDD 闭环**：更新/新增 `backend/tests/test_cloud.py` 与 `backend/tests/test_refactor_units.py` 用例覆盖 `None` 输出配置、`> 16384` 上限校验与 `PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS` 解析（Red → Green）。
+  - **建议 Commit**：`feat(backend): allow unlimited output tokens and disable default cloud quota`
+
+- [x] **T31：后端运行时与流式生成默认省略 `max_tokens` 并取消成员 2048 截断与默认配额**
+  - **改动文件（3）**：`backend/runtime.py`、`backend/generation.py`、`deploy/compose.yaml`
+  - **TDD 闭环**：更新/新增 `backend/tests/test_auth.py`、`backend/tests/test_chat.py`、`backend/tests/test_cloud.py`、`backend/tests/test_refactor_units.py` 断言默认请求体不含 `max_tokens`、显式 `max_tokens` 透传、成员无 2048 截断且默认不限每日次数、显式正整数配额仍生效 → WSL `pytest backend/tests -q` 全绿。
+  - **建议 Commit**：`feat(backend): omit max_tokens when unlimited and remove member caps`
+
+- [x] **T32：本地模型配置与 `serve-qwen.sh` 切换为 `--predict -1`**
+  - **改动文件（3）**：`configs/qwen3.5-9b.json`、`scripts/serve-qwen.sh`、`backend/tests/test_scripts.py`
+  - **TDD 闭环**：在 `test_scripts.py` 增加对 `configs/qwen3.5-9b.json` 与 `serve-qwen.sh` `--predict -1` 的测试（Red → Green）→ WSL `pytest backend/tests -q` 全绿。
+  - **建议 Commit**：`feat(local): allow unlimited prediction length for local Qwen3.5-9B`
+
+- [x] **T33：前端状态与 `ProviderSettings.vue` 支持“不限（模型默认）”与可选上限**
+  - **改动文件（4→拆两微步，每步 ≤ 3 文件）**：
+    - T33a：`frontend/src/api.ts`、`frontend/src/composables/useModelStatus.ts`、`frontend/src/composables/useChatSession.ts`（+ 测试 `useModelStatus.test.ts`）
+    - T33b：`frontend/src/ProviderSettings.vue`、`frontend/tests/ProviderSettings.test.ts`（新建）
+  - **TDD 闭环**：先写失败测试（默认 `null`、预算版本升级清旧缓存、`'unlimited'` 持久化、下拉默认“不限”、管理员留空保存 `null`、普通成员显示“不限”）→ 实现 → `npm test && npm run build` 全绿。
+  - **建议 Commit**：`feat(frontend): default to unlimited output tokens with optional manual cap`
+
+- [x] **T34：杭州 ECS 备份、离线重建升级、同步更新 `cloud-config.json` 与本地模型重启验收**
+  - **验证闭环**：ECS 在线备份 + `--verify` → 白名单打包（不带 `--data`）→ 上传并离线重建 `platform` → 更新 `/var/lib/personal-qwen/cloud-config.json` 为 `null` → 重启本机 `Qwen3.5-9B`（`--predict -1`）并实测 `127.0.0.1:18080/health` 与 `https://wang-ailab.cn/api/health` → 更新 `docs/03-roadmap.md`。
+
+## Phase 6 实测证据（2026-12-02）
+
+| 验收维度 | 实测方式 | 实测结果 | 对应标准 |
+| --- | --- | --- | --- |
+| 后端与脚本全量测试 | WSL venv `pytest backend/tests -q` | **67 passed**（含无上限输出、成员配额取消、`--predict -1` 与 AST 质量门禁） | AC-17、AC-18 |
+| 前端全量单测与构建 | `npm --prefix frontend test` + `build` | **20 文件 / 66 passed**；`vue-tsc` + `vite build` 退出码 0（`index-D5XklWQ7.js` gzip `158.90 kB` + `highlight` `27.10 kB`，CSS `15.10 kB`） | AC-19 |
+| ECS 备份与离线部署 | `backup-platform.py --data /var/lib/personal-qwen` & `docker compose up -d --wait` | 快照 `snapshot-20261202T061001Z-5ca4476c` 复验通过（`users:2, conversations:12, messages:70, images:2`）；离线重建 `platform` `healthy`，`PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS=0` | AC-20 |
+| 线上配置与公网/隧道实测 | `cloud-config.json`、`https://wang-ailab.cn`、ECS `127.0.0.1:18080` | `cloud-config.json` `default_output_tokens: null, max_output_tokens: null`；`https://wang-ailab.cn/api/health` `200` 且已提供 `index-D5XklWQ7.js`；本地 `Qwen3.5-9B` 已以 `--predict -1` 重启，隧道 `/health` `{"status":"ok"}`、`/props` `n_ctx: 32768, vision: true` | AC-20 |
 

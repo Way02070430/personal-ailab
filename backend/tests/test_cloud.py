@@ -54,7 +54,7 @@ def test_cloud_auth_stream_persistence_and_secret_redaction(tmp_path):
         if request.method == "GET":
             return httpx.Response(200, json={"data": [{"id": "test-cloud"}]})
         payload = json.loads(request.content)
-        assert payload["model"] == "test-cloud" and payload["max_tokens"] == 4096
+        assert payload["model"] == "test-cloud" and "max_tokens" not in payload
         assert "Q4_K_M" not in payload["messages"][0]["content"]
         return completed()
     registry, client = setup(tmp_path, handler)
@@ -152,3 +152,23 @@ def test_legacy_database_migration_preserves_local_conversation(tmp_path):
 def test_invalid_cloud_urls_are_rejected(url):
     with pytest.raises(ValidationError):
         config(base_url=url)
+
+
+def test_cloud_optional_output_limit_passthrough_and_validation(tmp_path):
+    payloads = []
+    def handler(request):
+        payloads.append(json.loads(request.content))
+        return completed()
+    _, client = setup(tmp_path, handler, context_size=131072, default_output_tokens=None, max_output_tokens=None)
+    with client:
+        cid = create(client)
+        assert "event: done" in client.post(f"/api/conversations/{cid}/messages", json={"content": "无上限"}).text
+        assert "max_tokens" not in payloads[-1]
+        assert "event: done" in client.post(f"/api/conversations/{cid}/messages", json={"content": "手选上限", "max_tokens": 32768}).text
+        assert payloads[-1]["max_tokens"] == 32768
+        assert client.put("/api/cloud", json=config(context_size=131072, default_output_tokens=None, max_output_tokens=8192).model_dump()).status_code == 200
+        assert client.post(f"/api/conversations/{cid}/messages", json={"content": "超限", "max_tokens": 16384}).status_code == 422
+    with pytest.raises(ValidationError):
+        config(context_size=32768, default_output_tokens=32768)
+    with pytest.raises(ValidationError):
+        config(context_size=32768, default_output_tokens=8192, max_output_tokens=4096)

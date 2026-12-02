@@ -10,7 +10,7 @@ export type ChatAttachment = Attachment
 export interface ChatSessionDeps {
   provider: Ref<Provider>
   model: Ref<ModelStatus | null>
-  maxTokens: Ref<number>
+  maxTokens: { readonly value: number | null }
   refreshStatus: () => Promise<void>
   switchProviderState: (next: Provider) => void
   onScrollBottom: (force?: boolean) => void

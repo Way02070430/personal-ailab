@@ -180,24 +180,38 @@ def test_legacy_history_backup_and_admin_assignment(tmp_path):
         assert db.execute("SELECT content FROM messages WHERE role='user'").fetchone()[0] == "旧问题"
 
 
-def test_member_cloud_budget_persists_and_admin_keeps_long_output(tmp_path):
-    app, auth, admin, alice, bob, calls = setup(tmp_path, member_cloud_daily_requests=1)
+def test_member_cloud_unlimited_by_default_and_optional_daily_quota(tmp_path):
+    app, auth, admin, alice, bob, calls = setup(tmp_path)
     registry = CloudRegistry(tmp_path)
-    registry.save(CloudConfig(base_url="https://cloud.example/v1", model_id="mock-cloud", default_output_tokens=4096))
+    registry.save(CloudConfig(base_url="https://cloud.example/v1", model_id="mock-cloud", context_size=131072))
     registry.set_key("dummy-never-real")
     with TestClient(app) as client:
         login(client, "alice")
-        assert client.get("/api/status?provider=cloud").json()["max_output_tokens"] == 2048
+        status = client.get("/api/status?provider=cloud").json()
+        assert status["max_output_tokens"] is None
+        assert status["default_output_tokens"] is None
         cid = client.post("/api/conversations", json={"provider": "cloud"}).json()["id"]
-        assert client.post(f"/api/conversations/{cid}/messages", json={"content": "question", "max_tokens": 4096}).status_code == 422
         assert client.post(f"/api/conversations/{cid}/messages", json={"content": "question"}).status_code == 200
-        assert json.loads(calls[-1].content)["max_tokens"] == 2048
-        assert client.post(f"/api/conversations/{cid}/messages", json={"content": "question"}).status_code == 429
+        assert "max_tokens" not in json.loads(calls[-1].content)
+        assert client.post(f"/api/conversations/{cid}/messages", json={"content": "long", "max_tokens": 32768}).status_code == 200
+        assert json.loads(calls[-1].content)["max_tokens"] == 32768
+        assert client.post(f"/api/conversations/{cid}/messages", json={"content": "another"}).status_code == 200
         login(client)
-        assert client.get("/api/status?provider=cloud").json()["max_output_tokens"] == 16384
-    # The quota lives in SQLite rather than process memory.
+        assert client.get("/api/status?provider=cloud").json()["max_output_tokens"] is None
+
+    # Explicit positive member_cloud_daily_requests still enforces SQLite-backed daily quota.
+    quota_dir = tmp_path / "quota"
+    quota_app, quota_auth, _, quota_alice, _, _ = setup(quota_dir, member_cloud_daily_requests=1)
+    quota_registry = CloudRegistry(quota_dir)
+    quota_registry.save(CloudConfig(base_url="https://cloud.example/v1", model_id="mock-cloud"))
+    quota_registry.set_key("dummy-never-real")
+    with TestClient(quota_app) as client:
+        login(client, "alice")
+        cid = client.post("/api/conversations", json={"provider": "cloud"}).json()["id"]
+        assert client.post(f"/api/conversations/{cid}/messages", json={"content": "first"}).status_code == 200
+        assert client.post(f"/api/conversations/{cid}/messages", json={"content": "second"}).status_code == 429
     with pytest.raises(Exception) as denied:
-        AuthStore(tmp_path / "auth.sqlite3").reserve_cloud(alice["id"], 1)
+        AuthStore(quota_dir / "auth.sqlite3").reserve_cloud(quota_alice["id"], 1)
     assert denied.value.status_code == 429
 
 

@@ -14,8 +14,8 @@ const sampleLocal: ModelStatus = {
   image_input: true,
   mode: '标准模式',
   active_requests: 0,
-  default_output_tokens: 12288,
-  max_output_tokens: 16384,
+  default_output_tokens: null,
+  max_output_tokens: null,
 }
 
 beforeEach(() => {
@@ -27,8 +27,10 @@ afterEach(() => {
 })
 
 describe('useModelStatus', () => {
-  test('loads local status and clamps stored budget within model limits', async () => {
-    localStorage.setItem('qwen-local-max-tokens', '99999')
+  test('defaults to unlimited and resets legacy v2 cached budgets on upgrade', async () => {
+    localStorage.setItem('qwen-budget-version', '2')
+    localStorage.setItem('qwen-local-max-tokens', '12288')
+    localStorage.setItem('qwen-cloud-max-tokens', '2048')
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify(sampleLocal), { status: 200 }),
     )
@@ -37,23 +39,49 @@ describe('useModelStatus', () => {
 
     await state.refreshStatus()
     expect(state.model.value?.online).toBe(true)
-    expect(state.maxTokens.value).toBe(12288)
+    expect(state.maxTokens.value).toBeNull()
     expect(state.statusText.value).toBe('本地模型已就绪')
     expect(state.modelName.value).toBe('Qwen3.5-9B')
+    expect(localStorage.getItem('qwen-cloud-max-tokens')).toBeNull()
   })
 
-  test('persists output limit per provider and updates local mirror', () => {
+  test('clamps stored budget only when server sets max_output_tokens', async () => {
+    localStorage.setItem('qwen-budget-version', '3')
+    localStorage.setItem('qwen-local-max-tokens', '32768')
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(sampleLocal), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ...sampleLocal, default_output_tokens: 12288, max_output_tokens: 16384 }),
+          { status: 200 },
+        ),
+      )
+
+    const state = useModelStatus(computed(() => undefined))
+    await state.refreshStatus()
+    expect(state.maxTokens.value).toBe(32768)
+
+    await state.refreshStatus()
+    expect(state.maxTokens.value).toBe(12288)
+  })
+
+  test('persists explicit and unlimited output limits per provider', () => {
     const state = useModelStatus(computed(() => undefined))
     state.setLimit(4096)
     expect(state.maxTokens.value).toBe(4096)
     expect(localStorage.getItem('qwen-local-max-tokens')).toBe('4096')
     expect(localStorage.getItem('qwen-max-tokens')).toBe('4096')
 
+    state.setLimit(null)
+    expect(state.maxTokens.value).toBeNull()
+    expect(localStorage.getItem('qwen-local-max-tokens')).toBe('unlimited')
+    expect(localStorage.getItem('qwen-max-tokens')).toBe('unlimited')
+
     state.switchProviderState('cloud')
-    state.setLimit(2048)
+    state.setLimit(32768)
     expect(localStorage.getItem('qwen-provider')).toBe('cloud')
-    expect(localStorage.getItem('qwen-cloud-max-tokens')).toBe('2048')
-    expect(localStorage.getItem('qwen-max-tokens')).toBe('4096')
+    expect(localStorage.getItem('qwen-cloud-max-tokens')).toBe('32768')
+    expect(localStorage.getItem('qwen-max-tokens')).toBe('unlimited')
   })
 
   test('logs warning and marks offline when refreshStatus fails', async () => {

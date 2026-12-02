@@ -379,3 +379,18 @@ def test_ssh_tcp_clamp_and_tunnel_pmtu_guards():
     assert isinstance(transport, httpx.HTTPTransport)
 
 
+def test_local_config_serve_qwen_and_compose_unlimited_defaults():
+    import json
+
+    model_cfg = json.loads((ROOT / "configs/qwen3.5-9b.json").read_text(encoding="utf-8"))
+    assert model_cfg["server"]["max_tokens"] is None
+    assert model_cfg["server"]["default_output_tokens"] is None
+
+    serve_script = (SCRIPTS_DIR / "serve-qwen.sh").read_text(encoding="utf-8")
+    assert "--predict" in serve_script
+    assert "-1" in serve_script
+
+    compose = (ROOT / "deploy/compose.yaml").read_text(encoding="utf-8")
+    assert 'PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS: "0"' in compose
+
+

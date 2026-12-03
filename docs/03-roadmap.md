@@ -2,7 +2,7 @@
 
 > 状态：Phase 1 ~ Phase 7（含 FR-1 ~ FR-10）均已完成并实测通过  
 > 依据文档：[01-requirements.md](01-requirements.md)、[02-architecture.md](02-architecture.md)  
-> 执行纪律：阶段三每轮**仅完成 1 个原子任务**；严格遵守 Red → Green → Refactor；每个任务改动文件 **≤ 3 个**且独立可测；完成后提供 Conventional Commits 建议并等待确认。
+> 执行纪律：后续迭代遵循 `.agents/rules/sdd-tdd-workflow.md` 的分级评审与风险门禁机制；在内部保持小步 TDD（Red → Green → Refactor）连续推进，交付单元完成后统一汇报实测结果与 Conventional Commits 建议。
 
 ---
 

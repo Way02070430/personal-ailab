@@ -1,0 +1,89 @@
+{
+  "verified_at": "2026-12-03T17:01:01Z",
+  "domain": "wang-ailab.cn",
+  "feature": "FR-10 quota-limited self-registration (initial 10 slots)",
+  "pre_upgrade_backup": {
+    "snapshot": "/var/lib/personal-qwen/backups/snapshot-20261203T165441Z-9a835b9e",
+    "restored_in_isolated_directory": true,
+    "file_hashes_verified": true,
+    "sqlite_integrity_verified": true,
+    "owners_and_images_verified": true,
+    "counts": {
+      "users": 2,
+      "conversations": 14,
+      "messages": 76,
+      "images": 2,
+      "sessions": 0
+    }
+  },
+  "package": {
+    "files": 103,
+    "bytes": 11999405,
+    "data_included": false,
+    "new_runtime_dependencies": 0
+  },
+  "ecs_runtime": {
+    "platform_status": "healthy",
+    "caddy_status": "running",
+    "registration_settings": {
+      "enabled": true,
+      "quota": 10
+    },
+    "user_sources": {
+      "admin": 2
+    },
+    "preserved_counts": {
+      "users": 2,
+      "conversations": 14,
+      "messages": 76,
+      "images": 2
+    },
+    "data_permissions": {
+      "personal-qwen": {
+        "mode": "0o700",
+        "uid": 10001
+      },
+      "app.sqlite3": {
+        "mode": "0o600",
+        "uid": 10001
+      },
+      "auth.sqlite3": {
+        "mode": "0o600",
+        "uid": 10001
+      },
+      "cloud-credential.json": {
+        "mode": "0o600",
+        "uid": 10001
+      }
+    }
+  },
+  "public_https_checks": {
+    "health": {
+      "status_code": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    "auth_me": {
+      "status_code": 200,
+      "body": {
+        "user": null,
+        "setup_required": false,
+        "registration_open": true
+      },
+      "quota_fields_exposed": false
+    },
+    "anonymous_admin_registration_status": 401,
+    "cross_site_register_status": 403,
+    "index_status": 200,
+    "index_has_new_js": true,
+    "index_js_bundle": "index-BBdEO6VG.js",
+    "index_has_new_css": true,
+    "index_css_bundle": "index-CbnApT92.css"
+  },
+  "local_test_gates": {
+    "backend_pytest": "77 passed",
+    "frontend_vitest": "22 files / 71 passed",
+    "frontend_build": "exit 0 (index-BBdEO6VG.js gzip 159.98 kB + highlight gzip 27.10 kB, CSS gzip 15.34 kB)"
+  }
+}

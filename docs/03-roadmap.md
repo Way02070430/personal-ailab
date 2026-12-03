@@ -1,6 +1,6 @@
 # 03 交付路线图与原子任务清单
 
-> 状态：Phase 1 ~ Phase 6（含 FR-1 ~ FR-9）均已完成并实测通过；Phase 7（FR-10 开放新用户自助注册与初始 10 名额管控）待审批后按微步执行  
+> 状态：Phase 1 ~ Phase 7（含 FR-1 ~ FR-10）均已完成并实测通过  
 > 依据文档：[01-requirements.md](01-requirements.md)、[02-architecture.md](02-architecture.md)  
 > 执行纪律：阶段三每轮**仅完成 1 个原子任务**；严格遵守 Red → Green → Refactor；每个任务改动文件 **≤ 3 个**且独立可测；完成后提供 Conventional Commits 建议并等待确认。
 
@@ -410,38 +410,47 @@
 
 ## Phase 7：开放新用户自助注册与初始 10 名额管控（FR-10，2026-12-04）
 
-- [ ] **T35：后端持久化注册配置、旧库迁移、原子名额控制与注册限速（`backend/auth_store.py`）**
+- [x] **T35：后端持久化注册配置、旧库迁移、原子名额控制与注册限速（`backend/auth_store.py`）**
   - **改动文件（2）**：`backend/auth_store.py`、`backend/tests/test_registration.py`（新建）
   - **TDD 闭环**：先在 `test_registration.py` 编写失败单测覆盖：旧版 `auth.sqlite3` 幂等迁移（存量账号 `source='admin'` 不占名额）、默认 `enabled=True, quota=10`、未初始化管理员 fail-closed（`403`）、正常自助注册（`role='member'`、`must_change_password=False`、`source='self'`）、禁用已注册账号不返还名额、重复用户名 `409`/非法输入 `422` 不扣名额、并发超额注册严格零超发、单 IP 15 分钟 5 次尝试 / 2 次成功限速（`429`）、`update_registration` 开关与上限校验（Red）→ 实现 `AuthStore` 变更且单函数 ≤ 50 行（Green）→ WSL `pytest backend/tests -q` 全绿。
   - **建议 Commit**：`feat(auth): add atomic self-registration quota and rate limits`
 
-- [ ] **T36：后端公开注册接口、可信回环反代 IP 解析、中间件放行与管理员注册管控接口**
+- [x] **T36：后端公开注册接口、可信回环反代 IP 解析、中间件放行与管理员注册管控接口**
   - **改动文件（3）**：`backend/auth.py`、`backend/auth_middleware.py`、`backend/tests/test_auth.py`
   - **TDD 闭环**：在 `test_auth.py` 更新未初始化管理员前 `/api/auth/me` 与 `/api/auth/register` 断言，并新增端到端 API 单测覆盖 `POST /api/auth/register`（`201` + 直发 Cookie + 个人隔离 + 跨站 CSRF 403 / 非 JSON 415 拦截）、`_client_ip` 回环反代取最右侧 `X-Forwarded-For` 与非回环忽略该头、`GET/PUT /api/admin/registration` 管理员管控与普通成员 `403`（Red）→ 实现路由与中间件变更且单函数 ≤ 50 行（Green）→ WSL `pytest backend/tests -q` 全绿（含 AST 质量门禁）。
   - **建议 Commit**：`feat(auth): expose public register endpoint and admin registration controls`
 
-- [ ] **T37a：前端认证类型与 `AuthGate.vue` 登录/自助注册切换**
+- [x] **T37a：前端认证类型与 `AuthGate.vue` 登录/自助注册切换**
   - **改动文件（3）**：`frontend/src/api.ts`、`frontend/src/AuthGate.vue`、`frontend/tests/AuthGate.test.ts`（新建）
   - **TDD 闭环**：在 `AuthGate.test.ts` 编写失败单测覆盖：`registration_open: true` 时显示“登录 / 注册”切换、两次密码不一致前端拦截、注册成功直接进入学习空间且页面不展示剩余名额数字、`registration_open: false` 时隐藏注册入口、提交遇 `403` 后提示错误并回刷状态（Red）→ 更新 `api.ts` 与 `AuthGate.vue`（兼容既有 `IcpFooter.test.ts`）（Green）→ `npm --prefix frontend test` 与 `npm --prefix frontend run build` 全绿。
   - **建议 Commit**：`feat(frontend): add self-registration flow to AuthGate`
 
-- [ ] **T37b：登录/注册分段切换与账号管理名额面板设计令牌样式**
+- [x] **T37b：登录/注册分段切换与账号管理名额面板设计令牌样式**
   - **改动文件（2）**：`frontend/src/auth.css`、`frontend/src/styles/overlays.css`
   - **TDD 闭环**：编写多行标准 CSS（全量使用 `tokens.css` 变量、零硬编码十六进制色值），运行 `npm --prefix frontend test`（含 `styleTokens.test.ts`）与 `npm --prefix frontend run build` 验证零回归。
   - **建议 Commit**：`style(frontend): add tokenized styles for registration tabs and quota panel`
 
-- [ ] **T38：`AccountManager.vue` 管理员自助注册管控面板与账号来源标注**
+- [x] **T38：`AccountManager.vue` 管理员自助注册管控面板与账号来源标注**
   - **改动文件（2）**：`frontend/src/AccountManager.vue`、`frontend/tests/AccountManager.test.ts`（新建）
   - **TDD 闭环**：在 `AccountManager.test.ts` 编写失败单测覆盖：加载并展示已用/上限/剩余名额与开放状态、切换开关与调整上限提交 `PUT /api/admin/registration` 并回显最新状态、账号列表清晰区分管理员/自助注册/管理员创建（Red）→ 实现 `AccountManager.vue`（Green）→ `npm --prefix frontend test` 与 `npm --prefix frontend run build` 全绿。
   - **建议 Commit**：`feat(frontend): add admin registration quota controls in AccountManager`
 
-- [ ] **T39：更新项目文档并执行本地全仓回归终验**
+- [x] **T39：更新项目文档并执行本地全仓回归终验**
   - **改动文件（2）**：`docs/accounts.md`、`PROGRESS.md`
   - **验证闭环**：同步更新公开注册机制、10 名额口径、反代 IP 限速与管理员管控说明；执行全量 WSL `pytest backend/tests -q`、`npm --prefix frontend test`、`npm --prefix frontend run build`，确认零回归、零新增第三方依赖、JS gzip 体积预算与 AST 门禁全部通过。
   - **建议 Commit**：`docs(auth): document self-registration quota and admin controls`
 
-- [ ] **T40：杭州 ECS 备份、离线重建升级与公网实测验收**
+- [x] **T40：杭州 ECS 备份、离线重建升级与公网实测验收**
   - **改动文件（2）**：`reports/ecs-registration-launch.json`（新建）、`docs/03-roadmap.md`
   - **验证闭环**：ECS 执行在线备份 `backup-platform.py` + `--verify` → 本机执行 `scripts/package-ecs.py` 白名单打包（不带 `--data`）→ 上传并离线重建 `platform` 容器（确认 `/var/lib/personal-qwen` 存量数据零丢失、存量账号自动标记 `source='admin'` 不占名额）→ 实测 `platform` `healthy`、`https://wang-ailab.cn/api/health` `200`、`https://wang-ailab.cn/api/auth/me` 返回 `registration_open: true` 且不泄露名额数字、新版前端在线生效 → 落盘验收证据并补充 Phase 7 实测表格。
   - **建议 Commit**：`chore(deploy): record ECS launch verification for self-registration`
+
+## Phase 7 实测证据（2026-12-04）
+
+| 验收维度 | 实测方式 | 实测结果 | 对应标准 |
+| --- | --- | --- | --- |
+| 后端与脚本全量测试 | WSL venv `pytest backend/tests -q` | **77 passed**（含旧库迁移、并发零超发、禁用不返还、反代右侧 `X-Forwarded-For` IP 限速、CSRF、管理员接口及 AST 质量门禁） | AC-21、AC-23 |
+| 前端全量单测与构建 | `npm --prefix frontend test` + `build` | **22 文件 / 71 passed**；`vue-tsc` + `vite build` 退出码 0（`index-BBdEO6VG.js` gzip `159.98 kB` + `highlight` `27.10 kB`，CSS `15.34 kB`）；零新增第三方依赖 | AC-22、AC-23 |
+| ECS 升级前备份与迁移 | `backup-platform.py` & ECS SQLite 只读核验 | 快照 `snapshot-20261203T165441Z-9a835b9e` 隔离复验通过；离线重建后 `platform` `healthy`，保留 `users: 2, conversations: 14, messages: 76, images: 2`（权限 `0o700/0o600` UID `10001`），`registration_settings: {enabled: true, quota: 10}`，存量 2 账号均为 `source='admin'`（自助注册已用 `0/10`） | AC-24 |
+| 公网 HTTPS 实时验收 | `https://wang-ailab.cn` 实测 | `/api/health` `200 ok`；`/api/auth/me` `200` 且返回 `{"user":null,"setup_required":false,"registration_open":true}`（无名额字段泄露）；匿名 `/api/admin/registration` `401`；跨站 `POST /api/auth/register` `403`；首页加载 `index-BBdEO6VG.js` 与 `index-CbnApT92.css`；证据见 `reports/ecs-registration-launch.json` | AC-24 |
 

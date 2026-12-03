@@ -73,9 +73,10 @@
   - 后端 + 脚本（WSL venv `pytest backend/tests -q`）：**64 passed**（原有 33 + 后端单测/AST 18 + 脚本单测/门禁 13）。
   - 前端（`npm test && npm run build`）：**19 文件 / 62 passed**；`vue-tsc --noEmit && vite build` 退出码 0（主 JS gzip `158.60 kB` + 懒加载 `highlight` gzip `27.10 kB`，CSS gzip `15.10 kB`）。
   - 本次已拉起本机 `Qwen3.5-9B`（`:8080`）与 `model` SSH 隧道，ECS 容器运行最新镜像与 HTTPS 配置；带管理员密码的交互式 `scripts/check-ecs-platform.py --base-url https://wang-ailab.cn ...` 冒烟留待管理员按需本地输入密码执行（不产生付费云端生成）。
-- **2026-12-04 Phase 7 开放新用户自助注册与初始 10 名额管控（FR-10，T35–T39 本地完成，待 T40 发布 ECS）**：
+- **2026-12-04 Phase 7 开放新用户自助注册与初始 10 名额管控（FR-10，T35–T40 全部完成并上线 ECS）**：
   - 后端与脚本（WSL venv `pytest backend/tests -q`）：**77 passed**（新增 `test_registration.py` 7 项 + `test_auth.py` 3 项，覆盖旧库无损迁移、并发原子零超发、禁用不返还、可信回环反代 `X-Forwarded-For` IP 限速、CSRF 拦截与管理员 `/api/admin/registration` 管控，AST 质量门禁通过）。
   - 前端（`npm test && npm run build`）：**22 文件 / 71 passed**（新增 `AuthGate.test.ts` 与 `AccountManager.test.ts`）；`vue-tsc --noEmit && vite build` 退出码 0（主 JS gzip `159.98 kB` + `highlight` `27.10 kB`，CSS `15.34 kB`）；零新增第三方依赖。
+  - **ECS 线上升级实测**：升级前在线快照 `snapshot-20261203T165441Z-9a835b9e` 复验通过；离线重建后 `platform` `healthy`，保留存量 `users: 2, conversations: 14, messages: 76, images: 2`（权限 `0o700/0o600` UID `10001`，存量账号 `source='admin'` 不占名额，`registration_settings: enabled=true, quota=10`）；公网 `https://wang-ailab.cn/api/health` `200`、`/api/auth/me` 返回 `registration_open: true` 且不泄露剩余名额、匿名 `/api/admin/registration` `401`、跨站 `POST /api/auth/register` `403`、前端加载 `index-BBdEO6VG.js`，证据见 `reports/ecs-registration-launch.json`。
 
 ## 3. 环境与启动方式
 

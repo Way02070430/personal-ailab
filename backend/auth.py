@@ -1,4 +1,4 @@
-"""Cookie sessions and administrator-managed accounts; no public registration."""
+"""Cookie sessions, administrator-managed accounts, and quota-limited self-registration."""
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
@@ -7,12 +7,15 @@ from .auth_middleware import AuthMiddleware
 from .auth_store import (
     AuthStore,
     COOKIE,
+    MAX_REGISTRATION_QUOTA,
     PASSWORD_WORKERS,
     SESSION_SECONDS,
     password_hash,
     valid_password,
     verify_password,
 )
+
+LOOPBACK_HOSTS = {"127.0.0.1", "::1"}
 
 __all__ = [
     "AccountInput",
@@ -23,6 +26,7 @@ __all__ = [
     "LoginInput",
     "PASSWORD_WORKERS",
     "PasswordInput",
+    "RegistrationConfigInput",
     "SESSION_SECONDS",
     "auth_router",
     "password_hash",
@@ -49,6 +53,21 @@ class DisabledInput(BaseModel):
     disabled: bool
 
 
+class RegistrationConfigInput(BaseModel):
+    enabled: bool
+    quota: int = Field(ge=0, le=MAX_REGISTRATION_QUOTA)
+
+
+def _client_ip(request: Request) -> str:
+    peer = request.client.host if request.client else "unknown"
+    if peer in LOOPBACK_HOSTS:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        hops = [part.strip() for part in forwarded.split(",") if part.strip()]
+        if hops:
+            return hops[-1]
+    return peer
+
+
 def _clear_session_cookie(response: Response, settings) -> Response:
     response.delete_cookie(
         settings.session_cookie,
@@ -59,22 +78,12 @@ def _clear_session_cookie(response: Response, settings) -> Response:
     return response
 
 
-def _handle_me(request: Request, response: Response):
-    response.headers["Cache-Control"] = "no-store"
-    return {
-        "user": getattr(request.state, "user", None),
-        "setup_required": request.app.state.auth.first_admin() is None,
-    }
-
-
-def _handle_login(body: LoginInput, request: Request, settings):
+def _issue_session_response(user: dict, request: Request, settings, status_code: int = 200) -> JSONResponse:
     cookie = settings.session_cookie
     auth = request.app.state.auth
-    client_host = request.client.host if request.client else "unknown"
-    user = auth.authenticate(body.username.strip().lower(), body.password, client_host)
     auth.revoke(request.cookies.get(cookie, ""))
     token = auth.issue(user["id"])
-    response = JSONResponse({"user": user}, headers={"Cache-Control": "no-store"})
+    response = JSONResponse({"user": user}, status_code=status_code, headers={"Cache-Control": "no-store"})
     response.set_cookie(
         cookie,
         token,
@@ -85,6 +94,28 @@ def _handle_login(body: LoginInput, request: Request, settings):
         path="/",
     )
     return response
+
+
+def _handle_me(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    auth = request.app.state.auth
+    return {
+        "user": getattr(request.state, "user", None),
+        "setup_required": auth.first_admin() is None,
+        "registration_open": auth.registration_status()["open"],
+    }
+
+
+def _handle_login(body: LoginInput, request: Request, settings):
+    auth = request.app.state.auth
+    user = auth.authenticate(body.username.strip().lower(), body.password, _client_ip(request))
+    return _issue_session_response(user, request, settings, status_code=200)
+
+
+def _handle_register(body: AccountInput, request: Request, settings):
+    auth = request.app.state.auth
+    user = auth.register_user(body.username, body.password, _client_ip(request))
+    return _issue_session_response(user, request, settings, status_code=201)
 
 
 def _handle_logout(request: Request, settings):
@@ -113,6 +144,14 @@ def _register_admin_routes(router: APIRouter):
     def disable_user(uid: str, body: DisabledInput, request: Request):
         request.app.state.auth.disable(uid, body.disabled)
 
+    @router.get("/admin/registration")
+    def get_registration(request: Request):
+        return request.app.state.auth.registration_status()
+
+    @router.put("/admin/registration")
+    def update_registration(body: RegistrationConfigInput, request: Request):
+        return request.app.state.auth.update_registration(body.enabled, body.quota)
+
 
 def auth_router(settings):
     router = APIRouter(prefix="/api")
@@ -124,6 +163,10 @@ def auth_router(settings):
     @router.post("/auth/login")
     def login(body: LoginInput, request: Request):
         return _handle_login(body, request, settings)
+
+    @router.post("/auth/register", status_code=201)
+    def register(body: AccountInput, request: Request):
+        return _handle_register(body, request, settings)
 
     @router.post("/auth/logout", status_code=204)
     def logout(request: Request):

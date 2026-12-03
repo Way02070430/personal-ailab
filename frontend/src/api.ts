@@ -4,6 +4,21 @@ export interface User {
   role: 'admin' | 'member'
   disabled: boolean
   must_change_password: boolean
+  source?: 'admin' | 'self'
+}
+
+export interface AuthMeResponse {
+  user: User | null
+  setup_required: boolean
+  registration_open?: boolean
+}
+
+export interface RegistrationStatus {
+  enabled: boolean
+  quota: number
+  used: number
+  remaining: number
+  open: boolean
 }
 
 export interface Metrics {

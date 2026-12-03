@@ -161,6 +161,42 @@
   - 将 ECS `/var/lib/personal-qwen/cloud-config.json` 的 `default_output_tokens` 与 `max_output_tokens` 同步更新为 `null`（不改动密钥文件与数据库）。
   - 同步重启本机 `Qwen3.5-9B`（生效 `--predict -1`）并确认 `127.0.0.1:18080/health` 与公网 `https://wang-ailab.cn` 正常在线。
 
+### FR-10 开放新用户自助注册与初始 10 名额管控（2026-12-04 需求变更新增）
+
+> 变更依据：用户已明确确认用于向面试官展示项目的自助注册方案：（1）采用纯公开自助注册（选型 1A：用户名 + 密码 + 确认密码）+ 反代真实 IP 限速 + 原子名额上限；（2）仅统计自助注册账号，初始名额为 10，管理员禁用已注册账号不返还名额；（3）注册开关与名额持久化存入 `auth.sqlite3`，由管理员在“账号管理”界面实时查看与调整；（4）登录页不展示具体剩余名额，注册成功后直接签发登录 Cookie 且 `must_change_password = False`；（5）普通成员云端配额保持现状，仅在来源为回环反代时读取 `X-Forwarded-For`；（6）保持未初始化管理员前 fail-closed，同步更新既有测试契约，实现并验收完成后同步发布至杭州 ECS 线上环境。
+
+- **FR-10.1 公开自助注册接口与原子名额控制**：
+  - 新增公开注册接口 `POST /api/auth/register`（加入 `PUBLIC_API_PATHS`，继续受 CSRF `Origin`/`Sec-Fetch-Site` 校验与 `application/json` 约束）。
+  - 输入字段：`username`（3～32 位 `[a-z0-9][a-z0-9_.-]{2,31}`，自动去首尾空格并转小写）与 `password`（12～128 字符，沿用独立随机盐 scrypt 存储）。
+  - **Fail-Closed 安全红线**：在首个管理员尚未初始化（`first_admin() is None`）前，拒绝所有注册请求（返回 `403`，禁止任何匿名抢注管理员或提前创建普通账号）。
+  - **仅计自助注册且不返还**：仅统计通过自助注册创建的账号数（管理员及管理员通过 `POST /api/admin/users` 手动创建的同学账号不计入且不受名额限制）；管理员禁用某个自助注册账号后，已消耗名额**不返还**。
+  - **并发原子防超发**：在 SQLite `BEGIN IMMEDIATE` 事务内原子检查“存在管理员、注册开关开启且已用自助注册数 < 名额上限”并写入用户记录，确保多并发请求严格不超过名额上限；注册关闭或名额用尽时返回 `403`。
+  - **注册即登录**：成功注册的账号固定为 `role="member"`、`disabled=False`、`must_change_password=False`；返回 `201` 及 `{"user": ...}`（响应头 `Cache-Control: no-store`），同时吊销旧会话（若有）并直接下发 7 天有效期的 `HttpOnly`、`SameSite=Strict`（按 `secure_cookies` 控制 `Secure`）会话 Cookie。
+  - 用户名已存在返回 `409`，参数校验失败返回 `422`，上述失败路径均不消耗名额。
+- **FR-10.2 可信回环反代真实 IP 提取与注册限速**：
+  - 抽取可信客户端 IP 解析函数：仅当 TCP 对端（`request.client.host`）为本机回环地址（`127.0.0.1` 或 `::1`）且存在 `X-Forwarded-For` 请求头时，取最右侧非空地址作为客户端来源 IP（防止客户端伪造左侧 `X-Forwarded-For` 绕过限速）；非回环直连时忽略 `X-Forwarded-For`，直接使用对端 IP。
+  - 新增持久化于 `auth.sqlite3` 的注册速率限制（15 分钟滑动窗口，服务重启不清空）：
+    - 同一来源 IP 15 分钟内最多 **5 次注册尝试**，超限返回 `429`；
+    - 同一来源 IP 15 分钟内最多 **2 次成功注册**，超限返回 `429`。
+  - 既有登录接口（`POST /api/auth/login`）复用同一可信 IP 解析逻辑，避免 Caddy 反代后所有公网登录共享 `127.0.0.1` 限速桶。
+- **FR-10.3 持久化注册配置与管理员后台管控接口**：
+  - 在 `auth.sqlite3` 中持久化注册设置（自动初始化，默认 `enabled=True`、`quota=10`）并向后兼容存量 `users` 表（自动为旧库补齐自助注册来源标识，既有账号统一归为非自助注册，不占用 10 个新名额，无需手工迁移脚本）。
+  - 扩展 `GET /api/auth/me` 响应，新增布尔字段 `registration_open`（仅当 `first_admin() is not None`、注册开关开启且 `used < quota` 时为 `true`；**不暴露**已用/剩余名额具体数字）。
+  - 新增管理员接口（仅限 `role == "admin"`，普通成员及未登录访问分别返回 `403` / `401`）：
+    - `GET /api/admin/registration`：返回 `{enabled, quota, used, remaining, open}`；
+    - `PUT /api/admin/registration`：支持更新 `enabled`（布尔）与 `quota`（`0..10000` 整数），立即生效无需重启容器；下调 `quota <= used` 时停止新注册且不影响存量账号。
+- **FR-10.4 前端登录/注册切换与管理员名额管理界面**：
+  - `AuthGate.vue`：
+    - 当 `setupRequired === false` 且 `registrationOpen === true` 时，登录卡片支持在“登录”与“注册新账号”视图间切换；注册表单包含用户名、密码（12～128 字符）、确认密码（前端校验两次一致），**不展示**剩余名额数字。
+    - 注册成功后直接进入学习空间主界面（清理 `localStorage` 中 `qwen-conversation` 缓存），不触发首次改密页。
+    - 当 `registrationOpen === false` 时，不展示注册切换入口；若页面停留期间名额被用尽或被管理员关闭，提交注册收到 `403` 后展示错误提示并同步更新界面状态。
+  - `AccountManager.vue`：
+    - 顶部新增“自助注册管控”面板，展示实时统计（已用 `used` / 上限 `quota`、剩余 `remaining`、当前对外状态），支持管理员切换开关与修改名额上限并即时保存。
+    - 账号列表保持原有创建/禁用/启用能力，同时标注账号类型（管理员 / 自助注册 / 管理员创建）。
+- **FR-10.5 安全与配额边界保持及 ECS 线上发布**：
+  - 新注册成员与既有普通成员权限完全一致：会话与图片严格本人隔离、禁止访问 `/api/admin/*` 与修改云端配置、继续受单用户 1 并发与全局并发上限约束、云端每日配额继续保持现状（由 `PERSONAL_QWEN_MEMBER_CLOUD_DAILY_REQUESTS` 控制）。
+  - 本地后端与前端全量单测、构建与质量门禁通过后，按既定 ECS 安全发布流程执行：升级前在线备份与 `--verify` 复验 → 离线打包重建 `platform` 容器（不带 `--data`、不新增后端运行时依赖）→ 线上 `https://wang-ailab.cn` 健康与注册状态实测验收，并更新相关文档与报告。
+
 ---
 
 ## 5. 非功能需求（NFR）
@@ -219,3 +255,19 @@ FR-9 验收标准：
 - **AC-18（本地启动脚本放开 `--predict`）**：`configs/qwen3.5-9b.json` 的 `max_tokens`/`default_output_tokens` 为 `null`；`scripts/serve-qwen.sh` 解析为 `--predict -1`（由脚本单测覆盖），同时不破坏 `check-qwen.py` 与 `benchmark-inference.py`。
 - **AC-19（前端不限输出交互与门禁）**：Vitest 覆盖 `useModelStatus`（默认 `null`、升级版本清理旧缓存、`'unlimited'` 与手选数字双向持久化、有服务端上限时裁剪）及 `ProviderSettings.vue`（默认“不限”、手选具体上限、留空保存 `null`、非管理员展示“不限”）；`frontend/` 执行 `npm test` 与 `npm run build` 全绿且满足 AC-6 与 NFR-6。
 - **AC-20（ECS 备份升级、线上配置更新与实测在线）**：完成 ECS 在线备份 + `--verify`、离线镜像重建与 `/var/lib/personal-qwen/cloud-config.json` 更新为 `null`；实测 `platform` 容器 `healthy`、`https://wang-ailab.cn/api/health` 正常、本机 `Qwen3.5-9B` 以 `--predict -1` 重启并通过 ECS `127.0.0.1:18080/health` 验证，且不新增后端运行时依赖、不丢失存量数据。
+
+FR-10 验收标准：
+
+- **AC-21（后端自助注册、原子名额与安全门禁）**：WSL `pytest backend/tests -q` 全量通过，并覆盖：
+  - 未初始化管理员时 `POST /api/auth/register` 拒绝注册（返回 `403`）且 `GET /api/auth/me` 返回 `registration_open: false`；
+  - 正常注册返回 `201`、直接签发登录 Cookie、`role == "member"`、`must_change_password is False`，且新账号可正常访问个人会话并仍受隔离与非管理员 403 边界约束；
+  - 仅统计自助注册名额（管理员与管理员手动建号不占名额）、禁用已注册账号不返还名额；
+  - 并发提交超过剩余名额的注册请求时，成功数量严格等于剩余名额（零超发），其余返回 `403`；
+  - 重复用户名返回 `409`、非法用户名/短密码返回 `422` 且不扣减名额；
+  - 跨站请求与非 JSON 注册请求仍被 CSRF 中间件拦截（`403`/`415`）；
+  - 仅在回环对端时从 `X-Forwarded-For` 最右侧提取客户端 IP，非回环直连忽略该头；单 IP 15 分钟内超 5 次注册尝试或超 2 次成功注册均返回 `429`；
+  - 管理员 `GET/PUT /api/admin/registration` 可实时查看用量、开关及调额，普通成员访问返回 `403`；
+  - 存量旧版 `auth.sqlite3` 自动无损迁移，且满足 AC-6（`backend/*.py` 单函数 ≤ 50 行、零空 `except: pass`、扁平模块布局）。
+- **AC-22（前端注册与后台管控交互门禁）**：Vitest 覆盖 `AuthGate.vue`（`registration_open: true` 时可切换注册、密码不一致前端拦截、注册成功直接进入主界面、界面不展示剩余名额数字；`registration_open: false` 时隐藏注册入口）及 `AccountManager.vue`（展示已用/上限/剩余名额、切换开关与更新名额上限调用 `PUT /api/admin/registration`）；`frontend/` 执行 `npm test` 与 `npm run build` 退出码为 0，且满足 AC-4、AC-6 与 NFR-6。
+- **AC-23（零新增第三方依赖与全仓回归通过）**：`backend/requirements*.txt` 与 `frontend/package.json` 不新增任何第三方依赖；后端全量 `pytest`、前端全量 `npm test` 与 `npm run build` 均 100% 通过。
+- **AC-24（ECS 线上安全升级与实测验收）**：升级前完成 ECS 在线备份与 `--verify` 复验；离线打包并重建 `platform` 容器后，存量 `/var/lib/personal-qwen` 账号、会话、图片与云端配置零丢失，`platform` 容器状态为 `healthy`；实测公网 `https://wang-ailab.cn/api/health` 返回 `200`，`GET /api/auth/me` 返回 `registration_open: true`（且不含剩余名额字段），线上新版前端正确加载；同步更新 `docs/accounts.md`、`PROGRESS.md` 并留存本次验收证据。

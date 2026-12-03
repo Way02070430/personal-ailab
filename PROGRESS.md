@@ -1,6 +1,6 @@
 # Personal Qwen 项目进度与交接
 
-更新：2026-12-01（Asia/Hong_Kong）。依据当前源码、锁文件、验收报告及本次实测；历史测试结果不代表服务此刻正在运行。本文不包含密码、API Key、公网裸 IP 或 SSH 私钥内容。
+更新：2026-12-04（Asia/Hong_Kong）。依据当前源码、锁文件、验收报告及本次实测；历史测试结果不代表服务此刻正在运行。本文不包含密码、API Key、公网裸 IP 或 SSH 私钥内容。
 
 ## 1. 项目目标与当前技术栈
 
@@ -36,7 +36,7 @@
 - llama.cpp CUDA Release，架构 `120a`；模型全部层卸载 GPU，单 slot，上下文 32,768，关闭思考。监听 `127.0.0.1:8080`，OpenAI 兼容接口 `/v1/chat/completions`，模型 ID `qwen3.5-9b`；原生 `/completion` 用于性能实验。
 - 文字/单图问答、SSE 流式输出、停止生成、会话搜索/重命名/删除、历史恢复、复制、Markdown 导出、Markdown/LaTeX 公式显示已跑通。视觉能力读取运行时 `/props`，不是只依赖模型自述。
 - 本地默认输出预算 12,288、最大 16,384 tokens；历史端到端测试实际生成并保存 12,288 tokens，见 `reports/platform-long-output.json`。预算不是保证输出长度，输入和输出仍共用 32K 上下文。
-- SQLite 分为 `app.sqlite3`（会话）与 `auth.sqlite3`（账号/会话凭证）。管理员邀请成员、首次改密、登录限速、账号禁用、个人会话/图片隔离、管理员配置权限均有测试；没有公开注册。单用户同时一个生成任务，平台默认全局最多两个活动请求，引擎仍是一个 slot。
+- SQLite 分为 `app.sqlite3`（会话）与 `auth.sqlite3`（账号/会话凭证/注册配置）。支持管理员手动建号与名额受控的新用户自助注册（默认开放、初始 10 名额，仅计自助注册且禁用不返还，SQLite `BEGIN IMMEDIATE` 原子防超发，注册成功直接登录且无需首次改密），登录与注册均按可信回环反代真实 IP 限速；首次改密、账号禁用、个人会话/图片隔离、管理员配置权限均有测试。单用户同时一个生成任务，平台默认全局最多两个活动请求，引擎仍是一个 slot。
 - 通用 Bearer + Chat Completions + SSE 云端接入和本地/云端切换已实现。目前已验证的实际连接为 `https://api.deepseek.com` / `deepseek-flash`，云端默认输出 2,048、关闭思考；普通成员云端上限 2,048、每天 10 次（UTC，失败/停止亦计次），管理员不受成员日次数限制。这是次数限制，不是金额预算。
 - DeepSeek 历史短请求真实返回 `OK`（168 输入、1 输出 token），见 `reports/deepseek-connection.json`；通用兼容性主要以模拟上游验证，不能视为所有服务商均已实测。
 
@@ -47,13 +47,13 @@
 | 接口 | 用途 |
 | --- | --- |
 | `GET /api/health`、`GET /api/status` | 应用健康、模型运行能力 |
-| `/api/auth/me`、`login`、`logout`、`password` | 身份、登录、退出、改密，方法见 `backend/auth.py` |
+| `/api/auth/me`、`login`、`register`、`logout`、`password` | 身份、登录、名额受控自助注册、退出、改密，方法见 `backend/auth.py` |
 | `GET/POST /api/conversations` | 列表、创建会话 |
 | `GET/PATCH/DELETE /api/conversations/{id}` | 查询、重命名、删除 |
 | `POST /api/conversations/{id}/messages`、`/stop` | SSE 生成、停止 |
 | `GET /api/images/{name}` | 有归属检查的图片访问 |
 | `GET/PUT /api/cloud`、`POST /api/cloud/test` | 云端配置、读取模型列表验证连接（测试连接不生成聊天） |
-| `GET/POST /api/admin/users`、`PATCH /api/admin/users/{uid}` | 成员管理 |
+| `GET/POST /api/admin/users`、`PATCH /api/admin/users/{uid}`、`GET/PUT /api/admin/registration` | 成员管理与自助注册名额/开关管控 |
 
 ### 云端部署、备份与实验
 
@@ -73,6 +73,9 @@
   - 后端 + 脚本（WSL venv `pytest backend/tests -q`）：**64 passed**（原有 33 + 后端单测/AST 18 + 脚本单测/门禁 13）。
   - 前端（`npm test && npm run build`）：**19 文件 / 62 passed**；`vue-tsc --noEmit && vite build` 退出码 0（主 JS gzip `158.60 kB` + 懒加载 `highlight` gzip `27.10 kB`，CSS gzip `15.10 kB`）。
   - 本次已拉起本机 `Qwen3.5-9B`（`:8080`）与 `model` SSH 隧道，ECS 容器运行最新镜像与 HTTPS 配置；带管理员密码的交互式 `scripts/check-ecs-platform.py --base-url https://wang-ailab.cn ...` 冒烟留待管理员按需本地输入密码执行（不产生付费云端生成）。
+- **2026-12-04 Phase 7 开放新用户自助注册与初始 10 名额管控（FR-10，T35–T39 本地完成，待 T40 发布 ECS）**：
+  - 后端与脚本（WSL venv `pytest backend/tests -q`）：**77 passed**（新增 `test_registration.py` 7 项 + `test_auth.py` 3 项，覆盖旧库无损迁移、并发原子零超发、禁用不返还、可信回环反代 `X-Forwarded-For` IP 限速、CSRF 拦截与管理员 `/api/admin/registration` 管控，AST 质量门禁通过）。
+  - 前端（`npm test && npm run build`）：**22 文件 / 71 passed**（新增 `AuthGate.test.ts` 与 `AccountManager.test.ts`）；`vue-tsc --noEmit && vite build` 退出码 0（主 JS gzip `159.98 kB` + `highlight` `27.10 kB`，CSS `15.34 kB`）；零新增第三方依赖。
 
 ## 3. 环境与启动方式
 

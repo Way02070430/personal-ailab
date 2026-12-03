@@ -44,11 +44,15 @@ def login(client, username="admin", password=TEST_PASSWORD):
 def test_fail_closed_before_bootstrap_and_anonymous_access(tmp_path):
     with TestClient(create_app(Settings(tmp_path, "http://local", "local"))) as client:
         assert client.get("/api/health").status_code == 200
-        assert client.get("/api/auth/me").json() == {"user": None, "setup_required": True}
+        assert client.get("/api/auth/me").json() == {
+            "user": None,
+            "setup_required": True,
+            "registration_open": False,
+        }
         for path in ("/api/conversations", "/api/cloud", "/api/status", "/api/images/" + "a" * 32 + ".png"):
             assert client.get(path).status_code == 401
         assert client.post("/api/conversations").status_code == 401
-        assert client.post("/api/auth/register", json={}).status_code == 401
+        assert client.post("/api/auth/register", json={"username": "attacker", "password": TEST_PASSWORD}).status_code == 403
 
 
 def test_owner_isolation_all_operations_and_images(tmp_path):
@@ -243,3 +247,118 @@ def test_one_active_generation_per_user_and_foreign_stop_cannot_cancel(tmp_path)
             assert client.post(f"/api/conversations/{other_cid}/messages", json={"content": "global limit"}, headers=other_headers).status_code == 429
             assert client.post(f"/api/conversations/{cid}/stop").status_code == 200
             assert "event: done" in pending.result(timeout=5).text
+
+
+def test_public_registration_api_direct_login_csrf_and_isolation(tmp_path):
+    app, auth, admin, alice, bob, calls = setup(tmp_path)
+    with TestClient(app) as client:
+        me = client.get("/api/auth/me").json()
+        assert me == {"user": None, "setup_required": False, "registration_open": True}
+        assert "quota" not in me and "remaining" not in me and "used" not in me
+
+        assert client.post(
+            "/api/auth/register",
+            json={"username": "csrfuser", "password": TEST_PASSWORD},
+            headers={"Sec-Fetch-Site": "cross-site"},
+        ).status_code == 403
+        assert client.post(
+            "/api/auth/register",
+            content="username=raw",
+            headers={"Content-Type": "text/plain"},
+        ).status_code == 415
+
+        reg = client.post("/api/auth/register", json={"username": "interviewer1", "password": TEST_PASSWORD})
+        assert reg.status_code == 201, reg.text
+        user = reg.json()["user"]
+        assert user["username"] == "interviewer1"
+        assert user["role"] == "member"
+        assert user["must_change_password"] is False
+        assert user["source"] == "self"
+        assert COOKIE in reg.cookies
+
+        cid = client.post("/api/conversations").json()["id"]
+        assert client.get(f"/api/conversations/{cid}").status_code == 200
+        assert client.get("/api/admin/registration").status_code == 403
+        assert client.put("/api/admin/registration", json={"enabled": False, "quota": 5}).status_code == 403
+
+
+def test_admin_registration_endpoints_and_quota_exhaustion(tmp_path):
+    app, auth, admin, alice, bob, calls = setup(tmp_path)
+    with TestClient(app) as client:
+        assert client.get("/api/admin/registration").status_code == 401
+        login(client, "alice")
+        assert client.get("/api/admin/registration").status_code == 403
+        login(client, "admin")
+        assert client.get("/api/admin/registration").json() == {
+            "enabled": True,
+            "quota": 10,
+            "used": 0,
+            "remaining": 10,
+            "open": True,
+        }
+        updated = client.put("/api/admin/registration", json={"enabled": True, "quota": 1})
+        assert updated.status_code == 200
+        assert updated.json() == {"enabled": True, "quota": 1, "used": 0, "remaining": 1, "open": True}
+
+    with TestClient(app, client=("127.0.0.1", 50000)) as anon:
+        assert anon.post(
+            "/api/auth/register",
+            json={"username": "slot1", "password": TEST_PASSWORD},
+            headers={"X-Forwarded-For": "198.51.100.11"},
+        ).status_code == 201
+        assert anon.post("/api/auth/logout").status_code == 204
+        assert anon.get("/api/auth/me").json()["registration_open"] is False
+        assert anon.post(
+            "/api/auth/register",
+            json={"username": "slot2", "password": TEST_PASSWORD},
+            headers={"X-Forwarded-For": "198.51.100.12"},
+        ).status_code == 403
+
+    with TestClient(app) as client:
+        login(client, "admin")
+        assert client.put("/api/admin/registration", json={"enabled": False, "quota": 5}).json()["open"] is False
+        client.post("/api/auth/logout")
+        assert client.get("/api/auth/me").json()["registration_open"] is False
+        assert client.post(
+            "/api/auth/register",
+            json={"username": "slot2", "password": TEST_PASSWORD},
+        ).status_code == 403
+
+
+def test_trusted_loopback_proxy_client_ip_rate_limiting(tmp_path):
+    app, auth, admin, alice, bob, calls = setup(tmp_path)
+    with TestClient(app, client=("127.0.0.1", 50000)) as proxied:
+        for idx in range(2):
+            res = proxied.post(
+                "/api/auth/register",
+                json={"username": f"proxied{idx}", "password": TEST_PASSWORD},
+                headers={"X-Forwarded-For": f"10.0.0.{idx}, 203.0.113.88"},
+            )
+            assert res.status_code == 201, res.text
+        blocked = proxied.post(
+            "/api/auth/register",
+            json={"username": "proxied2", "password": TEST_PASSWORD},
+            headers={"X-Forwarded-For": "10.0.0.99, 203.0.113.88"},
+        )
+        assert blocked.status_code == 429
+        other_ip = proxied.post(
+            "/api/auth/register",
+            json={"username": "proxied3", "password": TEST_PASSWORD},
+            headers={"X-Forwarded-For": "203.0.113.89"},
+        )
+        assert other_ip.status_code == 201
+
+    with TestClient(app, client=("192.0.2.44", 50000)) as direct:
+        for idx in range(2):
+            res = direct.post(
+                "/api/auth/register",
+                json={"username": f"direct{idx}", "password": TEST_PASSWORD},
+                headers={"X-Forwarded-For": f"198.51.100.{idx + 1}"},
+            )
+            assert res.status_code == 201, res.text
+        spoofed = direct.post(
+            "/api/auth/register",
+            json={"username": "direct2", "password": TEST_PASSWORD},
+            headers={"X-Forwarded-For": "198.51.100.99"},
+        )
+        assert spoofed.status_code == 429

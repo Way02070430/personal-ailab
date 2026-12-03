@@ -16,10 +16,21 @@ from .store import Store
 COOKIE = "qwen_session"
 SESSION_SECONDS = 7 * 24 * 3600
 PASSWORD_WORKERS = threading.BoundedSemaphore(2)
+DEFAULT_REGISTRATION_QUOTA = 10
+MAX_REGISTRATION_QUOTA = 10000
+REGISTER_TRY_LIMIT = 5
+REGISTER_OK_LIMIT = 2
 
 
 def _sha256_hex(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _validate_username(username: str) -> str:
+    cleaned = username.strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,31}", cleaned):
+        raise HTTPException(422, "用户名需为 3～32 位小写字母、数字、下划线、点或短横线。")
+    return cleaned
 
 
 def password_hash(password, salt=None):
@@ -65,7 +76,8 @@ class AuthStore:
                     password_hash TEXT NOT NULL, role TEXT NOT NULL,
                     disabled INTEGER NOT NULL DEFAULT 0,
                     must_change_password INTEGER NOT NULL DEFAULT 1,
-                    created_at REAL NOT NULL
+                    created_at REAL NOT NULL,
+                    source TEXT NOT NULL DEFAULT 'admin'
                 );
                 CREATE TABLE IF NOT EXISTS sessions (
                     token_hash TEXT PRIMARY KEY,
@@ -79,12 +91,29 @@ class AuthStore:
                     user_id TEXT NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL,
                     PRIMARY KEY(user_id, day)
                 );
+                CREATE TABLE IF NOT EXISTS registration_settings (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    quota INTEGER NOT NULL DEFAULT 10,
+                    updated_at REAL NOT NULL
+                );
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
+            if "source" not in columns:
+                db.execute("ALTER TABLE users ADD COLUMN source TEXT NOT NULL DEFAULT 'admin'")
+            db.execute(
+                "INSERT OR IGNORE INTO registration_settings(id, enabled, quota, updated_at) VALUES(1, 1, ?, ?)",
+                (DEFAULT_REGISTRATION_QUOTA, time.time()),
+            )
 
     @staticmethod
     def public(row):
         result = {name: row[name] for name in ("id", "username", "role", "disabled", "must_change_password")}
-        result.update(disabled=bool(row["disabled"]), must_change_password=bool(row["must_change_password"]))
+        result.update(
+            disabled=bool(row["disabled"]),
+            must_change_password=bool(row["must_change_password"]),
+            source=row["source"] if "source" in row.keys() else "admin",
+        )
         return result
 
     def first_admin(self):
@@ -93,18 +122,104 @@ class AuthStore:
         return row[0] if row else None
 
     def create_user(self, username, password, role="member", must_change=True):
-        username = username.strip().lower()
-        if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,31}", username):
-            raise HTTPException(422, "用户名需为 3～32 位小写字母、数字、下划线、点或短横线。")
+        username = _validate_username(username)
         valid_password(password)
         encoded = password_hash(password)
         try:
             with self.connection() as db:
                 uid = uuid4().hex
                 db.execute(
-                    "INSERT INTO users(id,username,password_hash,role,must_change_password,created_at) VALUES(?,?,?,?,?,?)",
+                    "INSERT INTO users(id,username,password_hash,role,must_change_password,created_at,source) "
+                    "VALUES(?,?,?,?,?,?,'admin')",
                     (uid, username, encoded, role, int(must_change), time.time()),
                 )
+                row = db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "该用户名已存在。") from None
+        return self.public(row)
+
+    @staticmethod
+    def _read_registration_state(db):
+        has_admin = db.execute("SELECT 1 FROM users WHERE role='admin' LIMIT 1").fetchone() is not None
+        row = db.execute("SELECT enabled, quota FROM registration_settings WHERE id=1").fetchone()
+        used = db.execute("SELECT COUNT(*) FROM users WHERE source='self'").fetchone()[0]
+        enabled = bool(row["enabled"])
+        quota = int(row["quota"])
+        return {
+            "enabled": enabled,
+            "quota": quota,
+            "used": used,
+            "remaining": max(0, quota - used),
+            "open": bool(has_admin and enabled and used < quota),
+        }
+
+    def registration_status(self):
+        with self.connection() as db:
+            return self._read_registration_state(db)
+
+    def update_registration(self, enabled: bool, quota: int):
+        if not 0 <= quota <= MAX_REGISTRATION_QUOTA:
+            raise HTTPException(422, f"注册名额上限需在 0～{MAX_REGISTRATION_QUOTA} 之间。")
+        with self.connection() as db:
+            db.execute(
+                "UPDATE registration_settings SET enabled=?, quota=?, updated_at=? WHERE id=1",
+                (int(enabled), int(quota), time.time()),
+            )
+            return self._read_registration_state(db)
+
+    @staticmethod
+    def _assert_registration_open(db):
+        if db.execute("SELECT 1 FROM users WHERE role='admin' LIMIT 1").fetchone() is None:
+            raise HTTPException(403, "系统尚未完成管理员初始化，暂不开放注册。")
+        row = db.execute("SELECT enabled, quota FROM registration_settings WHERE id=1").fetchone()
+        if not row["enabled"]:
+            raise HTTPException(403, "当前暂未开放新用户注册。")
+        used = db.execute("SELECT COUNT(*) FROM users WHERE source='self'").fetchone()[0]
+        if used >= row["quota"]:
+            raise HTTPException(403, "新用户注册名额已满。")
+
+    @staticmethod
+    def _bucket_count(db, raw_bucket: str) -> int:
+        row = db.execute("SELECT attempts FROM login_attempts WHERE bucket=?", (_sha256_hex(raw_bucket),)).fetchone()
+        return int(row[0]) if row else 0
+
+    @staticmethod
+    def _bump_bucket(db, raw_bucket: str, stamp: float) -> None:
+        db.execute(
+            "INSERT INTO login_attempts VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1",
+            (_sha256_hex(raw_bucket), stamp),
+        )
+
+    def _precheck_register(self, db, address: str, stamp: float) -> None:
+        db.execute("BEGIN IMMEDIATE")
+        self._assert_registration_open(db)
+        db.execute("DELETE FROM login_attempts WHERE started_at<?", (stamp - 900,))
+        if self._bucket_count(db, "reg_try:" + address) >= REGISTER_TRY_LIMIT:
+            raise HTTPException(429, "注册尝试过多，请 15 分钟后重试。")
+        if self._bucket_count(db, "reg_ok:" + address) >= REGISTER_OK_LIMIT:
+            raise HTTPException(429, "当前网络注册过于频繁，请 15 分钟后重试。")
+        self._bump_bucket(db, "reg_try:" + address, stamp)
+
+    def register_user(self, username: str, password: str, address: str):
+        stamp = time.time()
+        with self.connection() as db:
+            self._precheck_register(db, address, stamp)
+        cleaned = _validate_username(username)
+        valid_password(password)
+        encoded = password_hash(password)
+        try:
+            with self.connection() as db:
+                db.execute("BEGIN IMMEDIATE")
+                self._assert_registration_open(db)
+                if self._bucket_count(db, "reg_ok:" + address) >= REGISTER_OK_LIMIT:
+                    raise HTTPException(429, "当前网络注册过于频繁，请 15 分钟后重试。")
+                uid = uuid4().hex
+                db.execute(
+                    "INSERT INTO users(id,username,password_hash,role,disabled,must_change_password,created_at,source) "
+                    "VALUES(?,?,?,'member',0,0,?,'self')",
+                    (uid, cleaned, encoded, time.time()),
+                )
+                self._bump_bucket(db, "reg_ok:" + address, stamp)
                 row = db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
         except sqlite3.IntegrityError:
             raise HTTPException(409, "该用户名已存在。") from None

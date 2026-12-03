@@ -33,6 +33,39 @@
   letter-spacing: 0.04em;
 }
 
+.auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1);
+  margin-bottom: var(--space-5);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-sunken);
+}
+
+.auth-tab {
+  min-height: 36px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  transition: background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.auth-tab.active {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (hover: hover) {
+  .auth-tab:hover:not(.active):not(:disabled) {
+    color: var(--color-text);
+  }
+}
+
 .auth-card h1 {
   margin: 0 0 var(--space-2);
   font-size: var(--text-xl);

@@ -508,3 +508,109 @@ def stop_verified_process(
   - 底部“当前对话输出上限”下拉框新增首项 `<option value="">不限（模型默认）</option>`，其余档位取预设 `[1024, 4096, 8192, 12288, 16384, 32768, 65536]`（叠加当前 `outputLimit` 与服务端 `max_output_tokens`）中小于上限与上下文窗口的值。
   - 管理员云端表单的“最大输出 tokens”与“默认输出预算”支持留空（提交前空值/NaN 规范化为 `null`），移除 `max="16384"` 与 `required`。
   - 非管理员云端只读信息：`max_output_tokens === null` 时显示 `不限（服务商默认）`。
+
+---
+
+## 10. 开放新用户自助注册与初始 10 名额管控架构（FR-10，2026-12-04 新增）
+
+### 10.1 数据库模型与向后兼容迁移（`backend/auth_store.py`）
+
+保持 `auth.sqlite3` 独立存储、WAL 模式与 `PRAGMA foreign_keys=ON`，不引入任何新依赖，兼容存量本地与 ECS 数据库文件（启动时幂等迁移，零数据丢失）：
+
+1. **`users` 表增量列**：
+   - 新增列 `source TEXT NOT NULL DEFAULT 'admin'`（取值 `'admin'` 表示管理员及管理员手动创建的同学账号；`'self'` 表示通过公开自助注册创建的账号）。
+   - 在 `AuthStore._init_schema()` 中通过 `PRAGMA table_info(users)` 检测，若缺少 `source` 列则执行 `ALTER TABLE users ADD COLUMN source TEXT NOT NULL DEFAULT 'admin'`，确保既有存量账号全部归为 `'admin'`，不挤占 10 个新名额。
+   - `AuthStore.public(row)` 增量返回 `"source": row["source"]`（保留原有 `id`、`username`、`role`、`disabled`、`must_change_password` 字段与语义）。
+2. **`registration_settings` 单行配置表**：
+   ```sql
+   CREATE TABLE IF NOT EXISTS registration_settings (
+       id INTEGER PRIMARY KEY CHECK (id = 1),
+       enabled INTEGER NOT NULL DEFAULT 1,
+       quota INTEGER NOT NULL DEFAULT 10,
+       updated_at REAL NOT NULL
+   );
+   ```
+   - 初始化时执行 `INSERT OR IGNORE INTO registration_settings(id, enabled, quota, updated_at) VALUES(1, 1, 10, ?)`，保证首次启动或旧库升级后默认开放且名额上限为 `10`。
+3. **持久化注册限速桶（复用 `login_attempts` 表）**：
+   - 沿用现有 `login_attempts(bucket TEXT PRIMARY KEY, started_at REAL NOT NULL, attempts INTEGER NOT NULL)` 表，采用独立前缀的 SHA-256 哈希桶（900 秒窗口，重启不清空）：
+     - `reg_try:<ip>`：同一来源 IP 15 分钟内最多 **5 次**注册尝试；
+     - `reg_ok:<ip>`：同一来源 IP 15 分钟内最多 **2 次**成功注册。
+
+### 10.2 后端并发防超发与认证接口契约（`backend/auth_store.py`、`backend/auth.py`、`backend/auth_middleware.py`）
+
+保持 `backend/*.py` 扁平模块布局（兼容 `Dockerfile` 的 `COPY backend/*.py /app/backend/`）与单函数 ≤ 50 行约束：
+
+1. **`AuthStore` 新增与复用方法（`backend/auth_store.py`）**：
+   - `_validate_username(username: str) -> str`：抽取公共用户名规范化（`strip().lower()`）与正则校验（`[a-z0-9][a-z0-9_.-]{2,31}`），供 `create_user` 与 `register_user` 共用。
+   - `registration_status() -> dict`：统计 `used = COUNT(*) FROM users WHERE source='self'`（忽略 `disabled`，禁用不返还名额），返回：
+     ```python
+     {
+         "enabled": bool,
+         "quota": int,
+         "used": int,
+         "remaining": int,   # max(0, quota - used)
+         "open": bool,       # has_admin and enabled and used < quota
+     }
+     ```
+   - `update_registration(enabled: bool, quota: int) -> dict`：校验 `0 <= quota <= 10000`（越界返回 `422`），更新 `registration_settings` 并返回最新 `registration_status()`。
+   - `register_user(username: str, password: str, address: str) -> dict`（两阶段无锁哈希 + 事务原子落库）：
+     1. **前置快速检查事务（`BEGIN IMMEDIATE`）**：
+        - 若无管理员（`first_admin` 不存在），直接抛出 `403`（fail-closed，禁止初始化前抢注）；
+        - 清理过期限速记录，校验并递增 `reg_try:<address>`（≥ 5 抛 `429`），同时校验 `reg_ok:<address>`（≥ 2 抛 `429`，暂不递增）；
+        - 快速检查 `enabled == 1` 与 `used < quota`（否则抛 `403`，避免名额已满/关闭时触发昂贵 scrypt 计算）。
+     2. **格式校验与锁外哈希**：调用 `_validate_username`、`valid_password`（失败抛 `422`，不占名额）并在事务外执行 `password_hash(password)`（防止持有 SQLite 写锁期间阻塞其他请求）。
+     3. **原子落库事务（`BEGIN IMMEDIATE`）**：
+        - 再次原子校验存在管理员、`enabled == 1`、`COUNT(*) WHERE source='self' < quota`（不满足抛 `403`）与 `reg_ok:<address> < 2`（超限抛 `429`）；
+        - 插入 `users(..., role='member', disabled=0, must_change_password=0, source='self')`（用户名冲突捕获 `sqlite3.IntegrityError` 抛 `409`，不递增 `reg_ok`）；
+        - 递增 `reg_ok:<address>` 计数并返回 `self.public(row)`。
+2. **可信回环反代真实 IP 解析与路由契约（`backend/auth.py`）**：
+   - 新增 `_client_ip(request: Request) -> str`：仅当 `request.client.host in {"127.0.0.1", "::1"}` 且 `X-Forwarded-For` 非空时，取逗号分隔列表中**最右侧**非空条目（即本机 Caddy 写入的真实对端 IP，免疫客户端伪造左侧头）；非回环直连时忽略 `X-Forwarded-For` 并直接返回 `request.client.host`。`_handle_login` 与 `_handle_register` 均复用该函数。
+   - 抽取 `_issue_session_response(user: dict, request: Request, settings, status_code: int = 200) -> JSONResponse` 供登录（`200`）与注册（`201`）共用：吊销旧 Cookie、签发新 7 天会话、返回 `{"user": user}` + `Cache-Control: no-store` + `HttpOnly / SameSite=Strict / Secure` Cookie。
+   - 路由变更：
+     - `GET /api/auth/me`：返回 `{"user": user, "setup_required": bool, "registration_open": bool}`（**绝不**返回 `used` / `remaining` / `quota`）。
+     - `POST /api/auth/register`（`status_code=201`，请求体 `AccountInput`）：执行 `register_user` 并直接返回 `_issue_session_response(..., status_code=201)`。
+     - `GET /api/admin/registration`：仅管理员可访问，返回 `RegistrationStatus`。
+     - `PUT /api/admin/registration`（请求体 `RegistrationConfigInput(enabled: bool, quota: int = Field(ge=0, le=10000))`）：仅管理员可访问，返回更新后的 `RegistrationStatus`。
+3. **认证与 CSRF 中间件（`backend/auth_middleware.py`）**：
+   - `PUBLIC_API_PATHS` 扩展为 `{"/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/me"}`。
+   - `POST /api/auth/register` 继续执行 `_check_csrf_and_content_type`（拒绝跨站 `Origin` / `Sec-Fetch-Site: cross-site` 与非 JSON 请求）；`/api/admin/registration` 自动命中 `path.startswith("/api/admin/")` 管理员鉴权边界。
+
+### 10.3 前端类型、交互与样式契约（`frontend/`）
+
+不新增第三方 npm 依赖，所有新增样式严格复用 `tokens.css` 设计令牌（无硬编码十六进制色值）：
+
+1. **`frontend/src/api.ts`**：
+   - `User` 新增可选字段 `source?: 'admin' | 'self'`。
+   - 新增类型导出：
+     ```ts
+     export interface AuthMeResponse {
+       user: User | null
+       setup_required: boolean
+       registration_open: boolean
+     }
+
+     export interface RegistrationStatus {
+       enabled: boolean
+       quota: number
+       used: number
+       remaining: number
+       open: boolean
+     }
+     ```
+2. **`frontend/src/AuthGate.vue` 与 `frontend/src/auth.css`**：
+   - 新增状态 `registrationOpen = ref(false)`、`mode = ref<'login' | 'register'>('login')`、`confirmPassword = ref('')`。
+   - `onMounted` 调用 `api<AuthMeResponse>('/auth/me')`，写入 `registrationOpen`；仅当 `!setupRequired && registrationOpen` 时展示“登录 / 注册”切换分段控件（`.auth-tabs`）。
+   - 注册表单字段：用户名（3～32 字符）、密码（12～128 字符）、确认密码；前端校验两次密码一致后调用 `POST /api/auth/register`，**不展示**剩余名额数字。
+   - 注册成功直接将返回 `user` 写入状态、清空密码字段与 `localStorage` 中 `qwen-conversation`，立刻进入 `<App />`；若提交时后端返回关闭/名额已满错误，提示错误并调用 `/api/auth/me` 同步关闭注册入口。
+3. **`frontend/src/AccountManager.vue` 与 `frontend/src/styles/overlays.css`**：
+   - 打开弹窗时并行请求 `GET /api/admin/users` 与 `GET /api/admin/registration`。
+   - 新增“自助注册管控”区块（`.registration-panel`）：展示状态标签（`开放中` / `已关闭` / `名额已满`）与名额统计（`已用 used / 上限 quota，剩余 remaining`），提供复选开关与名额上限输入框，点击保存调用 `PUT /api/admin/registration` 并回显最新状态。
+   - 账号列表保持禁用/启用操作，状态文案补充区分 `自助注册` 与 `管理员创建` 来源标签。
+
+### 10.4 杭州 ECS 零数据丢失发布链路
+
+沿用 FR-8 / FR-9 验证通过的离线发布流水线（无新增运行时依赖、无需重建 wheelhouse）：
+1. 在 ECS 执行 `python3 /opt/personal-qwen/setup/backup-platform.py` 完成在线快照与 `--verify` 复验；
+2. 本机完成 `frontend/` 生产构建与 `scripts/package-ecs.py` 白名单打包（不带 `--data`），上传至 ECS `/opt/personal-qwen/app`；
+3. 在 ECS 执行 `docker compose -f deploy/compose.yaml -f deploy/compose.https.yaml up -d --build platform`（保留 `/var/lib/personal-qwen` 存量数据库、图片与云端配置，`auth.sqlite3` 启动时自动幂等迁移为 `enabled=1, quota=10`，存量账号 `source='admin'`）；
+4. 实测验证容器 `healthy`、`https://wang-ailab.cn/api/health` 返回 `200`、`https://wang-ailab.cn/api/auth/me` 返回 `registration_open: true` 且不泄露剩余名额，落盘 `reports/ecs-registration-launch.json` 并更新 `docs/accounts.md` 与 `PROGRESS.md`。

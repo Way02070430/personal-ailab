@@ -7,7 +7,7 @@ from starlette.responses import JSONResponse
 
 from .store import MissingConversation
 
-PUBLIC_API_PATHS = {"/api/health", "/api/auth/login", "/api/auth/me"}
+PUBLIC_API_PATHS = {"/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/me"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
